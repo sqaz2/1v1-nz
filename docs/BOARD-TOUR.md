@@ -2,6 +2,32 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
+## Milestone 11 · Steering, landings and touch replays
+
+Open [Try the controls](https://1v1.nz/streetline/?practice=controls) or choose **How to ride → Try controls at 70% speed**. The board rolls on its own. Free ride lets you switch between 70% and full speed from Pause. Restart keeps your choice. Scored runs and challenges always run at full speed.
+
+| Intent | On a phone |
+| --- | --- |
+| Steer | Hold **Left** or **Right**. Slide across the pad to change direction. You can also press and drag in the open area on the left. Lift to straighten out. |
+| Turn around | Tap **180°** on the ground. |
+| Do a trick | Tap **Auto** once. Hold it through a ramp to try a longer combination. |
+| Land | Let the board come down. No tap needed. Dimmed rotations may be skipped if the wheels are about to touch. |
+| Jump again | Tap **Jump** just before contact to buffer the next jump. |
+| Balance | Hold **Manual**. Resting your thumb on the left no longer starts a manual with easy steering and large touch controls on. |
+
+**Pause → Watch my run** opens the last 20 seconds of skating. Scrub to a problem, tap **1×** for half speed and watch the touch circles, direction, speed, surface and registered tricks. **Back** returns to the same paused run. **Copy link** puts the replay in the link fragment. **Save file** downloads `Streetline-run.txt` with a readable timeline and the data to reconstruct the run. Long replays travel best as files. Share either one with a note about what you were trying to do.
+
+The rolling window lives in memory. It samples the skater at 15 Hz, actions on the physics clock and touch positions on the game surface. It excludes device identifiers, profile data, other apps, camera and microphone. No replay is uploaded automatically. Restarting or leaving the run discards it. Turn off **Keep last 20 seconds in memory** to clear the window immediately and disable capture. Anyone you give a link or file to can read it.
+
+### Handling and checks
+
+- Easy steering, landing assist and the replay window are separate switches in Pause. Turn off easy steering to restore the original pad and low-thumb manual. Existing gesture-only controls, keyboard, gamepad, save keys, records and Frostline remain available.
+- Landing assist checks a planned rotation against the current turn, the predicted path over ramps, walls and rising ground, and the time needed to get the deck back under the rider. Input filtering happens before the challenge tape. The physics, scoring rules and `ride5.` format are unchanged. A turn after takeoff can still change the landing.
+- The 102 board tests include 180 flat ollie timings. All 83 successful trick timings retained their scores and all 82 short-rotation falls were avoided. The remaining 15 timings earned no trick in either mode.
+- `node tools/boards/check-landings.mjs` runs 44 deliberately mistimed one-minute input schedules across 11 parks in each mode. This version recorded 744 falls from incomplete rotations without help and zero with help. Paths diverge after a fall. These counts describe synthetic runs, not a percentage improvement for human players. All 440 exported clips decoded and played through the pose sampler.
+- Extended checks covered 2,396,250 physics ticks. All 80 comparison runs matched [Milestone 10](https://github.com/sqaz2/1v1-nz/commit/8a599c03e18ff7c2fdd84bb9fe817c14e1dc82bf) across 599,694 ticks. Phone checks used Chromium touch emulation in both orientations. Physical phone testing remains open.
+- To inspect feedback offline, run `node tools/boards/read-run.mjs Streetline-run.txt` or pass the complete quoted link. This command also accepts either format on standard input.
+
 ## Milestone 10 · Rideable ramp sides
 
 Open [Ramp practice](https://1v1.nz/streetline/?practice=ramps) or choose **How to ride → Try ramp practice**. Ross Plaza lines up the skater at 34 km/h. Tap **Jump** or **Auto** to move. **Pause → Restart** resets that approach. **Choose another line** changes the angle. Practice leaves your selected park, wall stamps and career records intact.

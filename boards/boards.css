@@ -423,3 +423,72 @@
     left:calc(100% - var(--pad-r) - var(--pad-w)*.5);bottom:calc(var(--pad-edge) + 8px);padding:5px 8px
   }
 }
+
+/* One capture surface means a drag can cross the divider freely. */
+#steerKey span{display:none}
+#deckKeys.easy #steerKey{
+  border-radius:16px;padding:0;background:linear-gradient(90deg,#12384e,#09213c 49.4%,#97b6c7 49.5% 50.5%,#09213c 50.6%,#12384e);
+  border-color:#c8fdff;overflow:hidden
+}
+#deckKeys.easy #steerKey b{display:none}
+#deckKeys.easy #steerKey svg{width:15%;height:43%;margin:0 4%;color:var(--yellow)}
+#deckKeys.easy #steerKey span{display:inline;position:absolute;bottom:38%;font-size:clamp(13px,3.95vmin,19px)}
+#deckKeys.easy .arrowLeft{left:21%}
+#deckKeys.easy .arrowRight{right:21%}
+#deckKeys.easy #steerKey i{height:3px;bottom:14%;width:74%;left:13%}
+#deckKeys.easy #steerKey i::after{background:#83faff}
+#deckKeys.easy #steerKey.held{color:white;box-shadow:0 0 0 3px #66faff98}
+#deckKeys.easy #steerKey::before{content:'';position:absolute;width:50%;inset-block:0;background:#00ddfc59;opacity:0}
+#deckKeys.easy #steerKey[data-side=left]::before{left:0;opacity:1}
+#deckKeys.easy #steerKey[data-side=right]::before{right:0;opacity:1}
+#thumb{
+  position:absolute;pointer-events:none;box-sizing:border-box;width:var(--reach);margin-left:calc(-.5 * var(--reach));
+  height:42px;margin-top:-21px;border-radius:24px;background:#02192c97;border:1px solid #d3fafcba;
+  box-shadow:0 2px 5px #02132770;display:grid;place-items:center
+}
+#thumb::before{content:'';width:80%;height:3px;background:#96b3c4}
+#thumb i{position:absolute;width:28px;height:28px;background:#73ecfbdb;border:2px solid white;border-radius:50%;box-shadow:0 2px 8px #01253599}
+#race #deckKeys button.noRoom{background:#0b2033b5;color:#e2ebf1;border-color:#a0b1c1}
+#race #deckKeys button.noRoom svg{color:#b6c5ce}
+#race.touch #popKey.settle{color:#031426;background:#adffdd;font-size:clamp(12px,3.7vmin,17px)}
+#race #popKey.settle svg{transform:rotate(180deg)}
+#race #swipes.saved{font-weight:700;color:#adffdd}
+
+/* Replay controls sit above the skater, leaving both thumb zones visible. */
+#review{position:absolute;z-index:4;inset:0;display:flex;align-items:center;flex-direction:column;pointer-events:auto;background:linear-gradient(#07152980,transparent 34%)}
+.reviewControls{
+  width:min(640px,97%);margin-top:max(8px,env(safe-area-inset-top));background:#06172df5;
+  padding:7px 9px 1px;border:1px solid #7890a9;border-radius:13px;box-shadow:0 3px 18px #0413284d
+}
+.reviewHead,.reviewTimeline{display:flex;gap:6px;align-items:center}
+.reviewHead div{min-width:0;flex:1;line-height:1}
+.reviewHead small,.reviewHead strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reviewHead small{color:var(--ice);font:bold 10px Body,sans-serif;text-transform:uppercase;letter-spacing:.055em}
+.reviewHead strong{font:italic 700 clamp(15px,4.8vw,22px)/1.1 Race,sans-serif;text-transform:uppercase}
+#review button{height:44px;padding:0 10px;border:1px solid #b1c5d682;border-radius:9px;background:#173452;font:bold 14px Body,sans-serif}
+#review #copyRun{background:var(--yellow);color:#061931}
+#review button:focus-visible{outline-color:var(--ice)}
+#review .reviewTimeline{margin-top:3px}
+#review .reviewTimeline button{padding:0 4px;min-width:42px;background:transparent;border:none;color:var(--ice)}
+#review .reviewTimeline #reviewToggle{width:56px;color:#fff}
+#reviewTime{min-width:76px;text-align:right;font-weight:bold;font-size:12px;font-variant-numeric:tabular-nums}
+#reviewSeek{flex:1;min-width:36px;height:42px;touch-action:none;accent-color:var(--yellow)}
+#reviewLink{font-size:16px;width:100%;padding:10px;user-select:text;-webkit-user-select:text;margin-bottom:8px}
+#reviewRead,#reviewEvent{margin:6px 0 0;background:#03162eeb;color:#fff;font:bold clamp(12px,3.45vmin,16px)/1.3 Body,sans-serif;padding:6px 11px;border-radius:7px;max-width:93%;text-align:center;overflow-wrap:anywhere}
+#reviewEvent{color:var(--yellow)}
+#reviewEvent:empty{display:none}
+#box .btn.watchRun{border-color:var(--ice);color:var(--ice);background:#0c334e}
+#box .clipHint{font-size:.81rem;line-height:1.35;color:#d1e6ff;margin:6px 0 3px}
+@media(max-width:374px){
+  #review button{font-size:12px;padding:0 7px}
+  .reviewHead small{font-size:9px}
+  .reviewControls{padding-inline:5px}
+}
+@media(orientation:landscape) and (max-height:540px){
+  .reviewControls{display:flex;gap:7px;width:min(96%,1000px);margin-top:3px;align-items:center;padding-block:3px;flex-wrap:wrap}
+  .reviewHead{flex:1 0 auto}
+  .reviewHead div{display:none}
+  #review button{padding-inline:8px;font-size:13px;height:40px}
+  #review .reviewTimeline{flex:4 1 auto;margin:0}
+  #reviewRead,#reviewEvent{margin-top:3px;padding:3px 8px;max-width:65%;font-size:12px}
+}

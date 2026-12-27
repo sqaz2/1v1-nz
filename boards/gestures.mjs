@@ -8,13 +8,13 @@ export class Gestures {
   reset(){
     this.left=null;this.right=null;this.pulse=0;this.nudge=0;this.pending={}
   }
-  begin(id,x,y,width,height,now,s){
+  begin(id,x,y,width,height,now,s,steerOnly=false){
     let short=Math.min(width,height)
     let p={id,x,y,now,start:mode(s),dx:0,dy:0}
     if(x<width/2){
       if(this.left)return false
       this.pulse=0;this.nudge=0
-      this.left={...p,low:y>=height*.5,range:clamp(short*.143,44,72),steering:false}
+      this.left={...p,low:!steerOnly&&y>=height*.5,range:clamp(short*(steerOnly?.124:.143),44,72),steering:steerOnly,steerOnly}
     }else{
       if(this.right)return false
       this.right={...p,threshold:clamp(short*.062,21,34),action:''}
@@ -93,7 +93,7 @@ export class Gestures {
       const correcting=pressure&&!s.air&&!s.rail
       const range=correcting?clamp(l.range*.44,23,26):l.range*.91
       let n=clamp((Math.abs(l.dx)-3)/(range-3),0,1)
-      dir=Math.sign(l.dx)*n*(.65+.35*n)
+      dir=Math.sign(l.dx)*n*(l.steerOnly?.95+.05*n:.65+.35*n)
     }
     if(r&&!r.action&&now-r.now>=210)r.action=s.air?'grab':s.rail?'ride':'boost'
     return {...out,dir,active:!!l||!!dir,manual:pressure,hold:r?.action==='grab',brake:!!out.brake||r?.action==='brake',boost:!!out.boost||r?.action==='boost'}

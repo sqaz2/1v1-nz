@@ -97,6 +97,7 @@ export function mount(){
         <button type="button" id="steerKey" data-control="steer" aria-label="Press the ends or drag to steer">
           <svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg>
           <b>Steer</b><i></i>
+          <span class="arrowLeft">Left</span><span class="arrowRight">Right</span>
           <svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg>
         </button>
         <button type="button" id="manualKey" data-control="manual"><svg viewBox="0 0 32 21"><path d="m4 16 24-11M13 18h7l-4-5Z"/></svg><span>Manual</span></button>
@@ -108,6 +109,7 @@ export function mount(){
         <button type="button" id="autoKey" data-control="auto" aria-label="Auto tricks"><svg viewBox="0 0 32 21"><path d="m5 4 7 7-7 7m11-14 7 7-7 7"/></svg><span>Auto</span></button>
       </div>
     </div>
+    <div id="thumb" hidden><i></i></div>
     <div id="swipes" hidden></div>
     <button id="popKey" type="button" hidden>
       <svg viewBox="0 0 38 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -115,6 +117,24 @@ export function mount(){
       </svg><span id="popLabel">Jump</span>
     </button>
     <div id="zones" hidden><div>Drag to steer<small>Up boosts · Down brakes</small></div><div>Flip</div><div>Grab</div><div>Jump</div></div>
+  </section>
+  <section id="review" hidden aria-label="Touch replay">
+    <div class="reviewControls">
+      <div class="reviewHead">
+        <button type="button" id="reviewExit" data-do="closeReview">Back</button>
+        <div><small>Touch replay</small><strong id="reviewPark"></strong></div>
+        <button type="button" data-do="saveRun" id="saveRun">Save file</button>
+        <button type="button" data-do="copyRun" id="copyRun">Copy link</button>
+      </div>
+      <div class="reviewTimeline">
+        <button type="button" id="reviewToggle" data-do="playReview">Pause</button>
+        <button type="button" id="reviewRate" data-do="reviewRate" aria-label="Toggle half speed">1×</button>
+        <input id="reviewSeek" type="range" min="0" step="1" value="0" aria-label="Replay position">
+        <span id="reviewTime"></span>
+      </div>
+      <input id="reviewLink" type="text" aria-label="Replay link" readonly hidden>
+    </div>
+    <div id="reviewRead"></div><div id="reviewEvent"></div>
   </section>
   <section id="modal" hidden>
     <div id="box" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"></div>

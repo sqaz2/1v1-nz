@@ -1,4 +1,7 @@
 import {restorePaint,savePaint} from './contact.mjs'
+import {RunLog,decode,tag} from './runlog.mjs'
+import {Review,copyRun,download} from './review.mjs'
+import {LandingAssist,request,roomFor} from './forgiving.mjs'
 import {sidePop} from './ramps.mjs'
 import {between,remember} from './presentation.mjs'
 import {heightsID,stamps} from './heights.mjs'
@@ -86,9 +89,22 @@ let controlsTouch=glide,opponent=null,tape=null,remote=false
 let goalMask=0
 let wasAir=false,wasRail=false,hintsActive=false,previousFrame
 const assist=new TrickAssist()
+const landings=new LandingAssist()
 const rare=new RareFall()
-let cut=null
-const deck=new TouchDeck($('deckKeys'),()=>state==='run'&&!cut&&s?.dynamics&&!count&&!s.fall,()=>{
+let log,review,returnPage,autoPressed=false,slow=false
+function layout(){
+  return Number(touch&&save.buttons&&!currentPad)+2*Number(easy())+4*Number(save.landings)+8*Number(slow)
+}
+function beginLog(){
+  log=s?.trucks&&save.replays?new RunLog(s,layout()):null
+}
+let cut=null,protectedUntil=0,protectedMove='',steeringAxis=0
+function easy(){return !!(s?.trucks&&save.guided&&save.buttons)}
+function ready(role){
+  if(state!=='run'||cut||!s?.dynamics||s.fall)return false
+  return !count||easy()&&['steer','boost','brake','manual'].includes(role)
+}
+const deck=new TouchDeck($('deckKeys'),ready,()=>{
   hintsActive=false;$('hints').hidden=true;coach('',0)
 })
 const total=()=>tour.filter(c=>save.records[c.id]?.medal).length
@@ -140,7 +156,8 @@ document.addEventListener('fullscreenchange',()=>{
   $('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
 })
 function reset(){
-  deck.reset();assist.reset()
+  if(log&&s)log.release(s.tick)
+  deck.reset();assist.reset();landings.reset();steeringAxis=0;$('thumb').hidden=true
   pressed.clear();controlsTouch.reset();edge={}
   $('hints').hidden=true;hintsActive=false
 }
@@ -153,7 +170,7 @@ function show(page){
   $('slope').hidden=$('race').hidden=!run
   $('modal').hidden=true
   for(let e of [$('top'),$('home'),$('courses'),$('locker'),$('race')])e.inert=false
-  if(!run){bindSports();opponent=null;remote=false;tape=null}
+  if(!run){log=null;bindSports();opponent=null;remote=false;tape=null}
   if(page==='home'){
     $('trailName').innerHTML=tour[selected].name+'<span class="trailDiscipline"> <em>/</em> '+tour[selected].sport+'</span>'
     $('total').textContent=total()+' / '+tour.length
@@ -237,6 +254,7 @@ function drawLocker(){
   rider(g,w/2,h/2+scale*.87,scale,{gear:tour[selected].gear},kit,time*.42,sceneAngle)
 }
 function dialog(page,html){
+  if(page==='result'&&canWatch())html+=reviewButton()
   reset();state=page
   $('modal').hidden=false;$('box').innerHTML=html;$('box').scrollTop=0
   for(let e of [$('top'),$('home'),$('courses'),$('locker'),$('race')])e.inert=true
@@ -245,16 +263,16 @@ function dialog(page,html){
 }
 const button=(action,text,on=false)=>'<button class="btn '+(on?'primary':'')+'" data-do="'+action+'">'+text+'</button>'
 const closeBtn='<button class="close" aria-label="Close" data-do="back">'+icon('x')+'</button>'
-const touchGuide=`<div class="thumbGuide">
+const touchGuide=guided=>`<div class="thumbGuide">
   <div class="comboTip"><b>Auto</b><span>Tap for a combo. Hold through a ramp for longer tricks. Steer to change the move.</span></div>
   <div class="swipeChart">
     <b>Right half</b><b>Ground</b><b>In air</b>
     <strong>Tap</strong><span>Jump</span><span>Style</span>
-    <strong>↔ Swipe</strong><span>Turn</span><span>Spin</span>
+    <strong>↔ Swipe</strong><span>180°</span><span>Spin</span>
     <strong>↑ Up</strong><span>Boost</span><span>Flip</span>
     <strong>↓ Down</strong><span>Brake</span><span>Grab</span>
   </div>
-  <p><b>Left half</b> · Drag to steer. Hold low to balance. Swipe anywhere above the buttons.</p>
+  <p><b>Left half</b> · Drag to steer. ${guided?'Lift to go straight. Hold Manual to balance.':'Hold low to balance.'} Swipe above the buttons.</p>
 </div>`
 function guide(){
   under=state
@@ -307,6 +325,13 @@ function guide(){
     )
   }
   const ramps=modern&&(under!=='pause'||s.trucks)
+  const guided=ramps&&save.guided&&save.buttons
+  if(guided){
+    rows=rows.filter(([k])=>k!==manual&&k!=='Two thumbs')
+    rows.unshift(['Turning','Hold Left or Right to carve, or drag on the left side. Tap 180° to turn around. Press Manual to balance.'])
+  }
+  if(ramps)rows.push(['Show a run','Pause and tap Watch my run. Touch circles show where you pressed. Tap 1× for half speed. Copy the link or attach the text file in chat. The last 20 seconds stay in memory until you leave or restart.'])
+  if(ramps&&save.landings)rows.unshift(['Landing assist','You land automatically. Let the wheels touch down. Dimmed tricks may be skipped if you tap too late. Tap Jump just before contact to pop again.'])
   if(ramps){
     rows.unshift(['Ramp sides','Jump about 3–4 m before the side at cruising speed. Aim along the orange ridge to grind it. Hold Manual as you jump for a wider catch. Land on the concrete to ride the slope.'])
     const jump=rows.find(row=>row[0]==='Jump')
@@ -314,13 +339,16 @@ function guide(){
   }
   if(currentPad)rows.unshift(['Gamepad','Stick to steer, A to jump or spin, B to flip, X for style, Y to turn back, RT to boost, LT to brake.'])
   dialog('guide',closeBtn+'<small>'+sportOf().name+'</small><h2 id="dialogTitle">How to ride</h2>'+
-    (ramps&&under!=='pause'?button('ramps','Try ramp practice',true):'')+
-    (modern?touchGuide:'')+'<div class="guide">'+rows.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'+
+    (ramps&&under!=='pause'?button('controls','Try controls at 70% speed',true)+button('ramps','Try ramp practice'):'')+
+    (modern?touchGuide(guided):'')+'<div class="guide">'+rows.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'+
     checks()+(modern&&under!=='pause'?button('blooper','Watch blooper'):'')+button('back','Got it',true))
 }
 function checks(){
   const options=[['music','Music during runs'],['reduced','Reduce motion']]
   if(tour[selected].town)options.unshift(['buttons','Large touch controls'],['swipes','Show gesture tips'],['voices','Skater voices'],['bloopers','Rare wipeout scenes'],['blood','Cuts and blood streaks'])
+  if(tour[selected].town&&($('race').hidden||s?.trucks)){
+    options.unshift(['guided','Easy steering'],['landings','Landing assist'],['replays','Keep last 20 seconds in memory'])
+  }
   if(tour[selected].gear==='snow')options.push(['zones','Use Frostline sliding touch zones'])
   const graphics='<label class="check graphics">Graphics<select aria-label="Graphics" data-option="graphics">'+
     [['auto','Auto'],['detail','Detail'],['speed','Speed'],['classic','Classic 2D']].map(([v,t])=>'<option value="'+v+'" '+(save.graphics===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
@@ -333,6 +361,12 @@ document.addEventListener('change',e=>{let k=e.target.dataset.option;if(k){
     return
   }
   save[k]=e.target.checked;persist()
+  if(log&&['guided','buttons','landings'].includes(k))log.note(s.tick,({guided:'Easy steering',buttons:'Buttons',landings:'Landing assist'})[k]+(save[k]?' on':' off'))
+  if(k==='replays'&&s?.trucks){
+    if(!save.replays)log=null
+    else if(!$('race').hidden&&!log)beginLog()
+    if(state==='pause'){state='run';pause()}
+  }
   if(k==='blood'&&s?.dynamics){
     s.dynamics.blood=save.blood
     if(!save.blood)s.dynamics.tracks.length=0
@@ -360,6 +394,32 @@ function goalList(c,run=null,fresh=[]){
     return '<div class="goalLine'+(done?' done':'')+'"><i class="ring">'+(done?icon('check'):'')+'</i>'+label+(info?'<span>'+info+'</span>':'')+'</div>'
   }).join('')+'</div>'
 }
+function canWatch(){return !!(log&&s?.trucks&&s.tick>log.start&&!cut)}
+function reviewButton(){
+  return '<button class="btn watchRun" data-do="watchRun">Watch my run</button>'+
+    '<p class="clipHint">Last '+Math.min(20,Math.ceil((s.tick-log.start)/90))+'s with touches. Only you see it until you share.</p>'
+}
+function watch(logData,shared=false){
+  returnPage=shared?'home':state
+  reset();play(null,false)
+  state='review'
+  $('modal').hidden=$('top').hidden=$('home').hidden=$('art').hidden=$('race').hidden=true
+  $('slope').hidden=false
+  review=new Review(logData,view,save.suit,save.reduced,shared)
+}
+function closeReview(clearLink=true){
+  review=null;$('review').hidden=true;$('reviewSeek').oninput=null
+  $('reviewLink').hidden=true;$('reviewLink').value=''
+  if(returnPage==='home'){
+    if(clearLink)history.replaceState(null,'',location.pathname)
+    show('home')
+  }else{
+    state=returnPage
+    $('race').hidden=$('modal').hidden=false
+    view.resize();view.course(s);view.draw(s,time,save.suit,ghost,save.reduced)
+    $('box').querySelector('[data-do=watchRun]')?.focus({preventScroll:true})
+  }
+}
 function pause(){
   if(state!=='run')return
   if(cut)return dialog('pause','<small>Rare wipeout</small><h2 id="dialogTitle">Paused</h2>'+
@@ -369,7 +429,8 @@ function pause(){
   const paint=s.contact?.marks.length?'<p>Wall stamps in this park · '+s.contact.marks.length+'</p>':''
   const goals=paint+(s.free||s.duel?'':goalList(s.c,s))
   const lineup=s.port&&!s.session&&!s.duel?portList(s,save.circuit.sailing):s.lines&&!s.session&&!s.duel?routeList(s,save.circuit):''
-  dialog('pause','<small>'+s.c.name+' / '+s.c.sport+'</small><h2 id="dialogTitle">Paused</h2>'+button('resume','Resume',true)+practice+(s.port&&!s.duel?button('sailing','Last Sailing'):'')+button('restart',s.session?.kind==='spot'?'Retry here':'Restart')+button('guide','How to ride')+button('home','Main menu')+goals+'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+' >Sound</label>'+checks()+lineup)
+  dialog('pause','<small>'+s.c.name+' / '+s.c.sport+'</small><h2 id="dialogTitle">Paused</h2>'+button('resume','Resume',true)+(canWatch()?reviewButton():'')+
+    (s.trucks&&s.free&&!s.session?button('slow',slow?'Speed · 70%   /   Go full speed':'Speed · 100%   /   Slow down'):'')+practice+(s.port&&!s.duel?button('sailing','Last Sailing'):'')+button('restart',s.session?.kind==='spot'?'Retry here':'Restart')+button('guide','How to ride')+button('home','Main menu')+goals+'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+' >Sound</label>'+checks()+lineup)
 }
 function resume(){
   audio(save.sound);soundIcon();show('run')
@@ -378,7 +439,8 @@ function resume(){
   view.resize()
 }
 function back(){
-  if(state==='run')pause()
+  if(state==='review')closeReview()
+  else if(state==='run')pause()
   else if(state==='duelSetup'||state==='handoff')doAction('home')
   else if(state==='pause')resume()
   else if(state==='ramps'&&s?.practice&&!$('race').hidden){state='run';pause()}
@@ -394,6 +456,16 @@ function coach(text,seconds=2.8){
   $('coach').textContent=text;coachUntil=s.t+seconds
 }
 const soundCheck=()=>'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+'>Sound</label>'
+function controlPractice(){
+  const steer=currentPad?'Use the left stick to turn. Press X in the air.':!touch?'Hold A or D to turn. Tap C for an automatic trick.':
+    !save.buttons?'Drag on the left to turn. Tap the right side to jump.':
+    (save.guided?'Hold Left or Right to turn.':'Drag on the left to turn.')+' Tap Auto once for a trick.'
+  dialog('controls',closeBtn+'<small>'+tour[selected].name+' / Free ride</small><h2 id="dialogTitle">Try the controls</h2>'+
+    '<p>'+steer+' The board rolls forward on its own.</p>'+
+    '<p><b>You land automatically.</b> Let the board come down before starting the next jump.</p>'+
+    button('learnRide','Practice at 70% speed',true)+button('free','Ride at full speed')+
+    (save.replays?'<p>Something feel off? Tap <b>Pause → Watch my run</b>. Only you can see the last 20 seconds unless you share them.</p>':'')+checks())
+}
 function rampPractice(){
   dialog('ramps',closeBtn+'<small>Ross Plaza / Free ride</small><h2 id="dialogTitle">Ramp practice</h2>'+
     '<p>Pick a line. You’re already lined up at speed. Jump when ready, then steer to pick your exit.</p>'+
@@ -414,6 +486,7 @@ function beginCut(preview=false){
   reset();play(null,false)
   cut={preview,age:preview?-1:0}
   if(preview){
+    log=null
     s=create(9,true)
     s.dynamics.blood=save.blood
     count=0;show('run');view.resize();view.course(s)
@@ -470,13 +543,15 @@ function playCut(elapsed){
   setText('quote',reelVoice(cut,save.sound&&save.voices))
   view.draw(reelFrame(s,cut.age,save.reduced),time,save.suit,null,save.reduced)
 }
-function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null,scout,practice){
+function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null,scout,practice,slowRide=false){
   previousFrame=undefined
   const legacy=duel&&vs?.legacy||false
   if(!practice){
     selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist()
   }
+  log=null;protectedUntil=0;protectedMove=''
   s=create(i,free,legacy)
+  slow=!!(s.trucks&&free&&!duel&&!session&&slowRide)
   if(practice){
     s.practice=practice
     s.x=-8.1;s.v=9.5;s.heading=Math.PI/2-(practice==='tryDiagonal'?.4:0)
@@ -530,6 +605,7 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   else if(touch)coach('',0)
   else if(currentPad)coach('Stick to steer   ·   A to jump   ·   X for style',3.5)
   else coach(s.c.kind==='race'?'A / D to steer   ·   Hold Shift to boost':s.c.kind==='gate'?'Follow the dotted line between the flags.':s.c.town?'Steer with A / D. Hit a ramp and press X.':'Ramps launch you. Space to spin, W to flip.',3.5)
+  beginLog()
   updateHUD();view.draw(s,time,save.suit,null,save.reduced);cue('tick')
 }
 function results(){
@@ -660,6 +736,14 @@ function duelResult(){
 }
 
 function doAction(action,i){
+  if(review){
+    if(action==='closeReview')closeReview()
+    else if(action==='playReview')review.toggle()
+    else if(action==='reviewRate')review.speed()
+    else if(action==='copyRun')copyRun(review.log,notify,$('reviewLink'))
+    else if(action==='saveRun'){download(review.log);notify('Attach Streetline-run.txt in chat.')}
+    return
+  }
   if(action==='sound'){save.sound=!save.sound;persist();soundIcon()}
   audio(save.sound)
   if(save.sound&&action!=='start')cue('click')
@@ -695,6 +779,13 @@ function doAction(action,i){
       break
     }
     case 'pin':s.target=i;resume();break
+    case 'watchRun':if(canWatch())watch(log.clip(s));break
+    case 'slow':if(s.trucks&&s.free&&!s.session){
+      slow=!slow;log?.note(s.tick,slow?'Practice speed · 70%':'Full speed')
+      resume();coach(slow?'Practice speed · 70%':'Full speed',2)
+    }break
+    case 'controls':controlPractice();break
+    case 'learnRide':start(selected,true,false,null,false,null,null,null,true);break
     case 'start':start();break
     case 'ramps':rampPractice();break
     case 'tryCoping':case 'tryBank':case 'tryDiagonal':tryLine(action);break
@@ -702,8 +793,7 @@ function doAction(action,i){
     case 'watch':beginCut(true);break
     case 'skip':finishCut();break
     case 'next':start(group()[group().findIndex(c=>c.id===selected)+1]?.id??selected);break
-    case 'restart':if(s.practice)tryLine(s.practice)
-      else start(selected,s.free,s.duel,opponent,remote,s.session,s.port?.scout)
+    case 'restart':start(s.practice?9:selected,s.free,s.duel,opponent,remote,s.session,s.port?.scout,s.practice,slow)
       break
     case 'duel':duelSetup();break
     case 'daily':dailySetup();break
@@ -780,7 +870,7 @@ function updateHUD(){
   setText('velocity',Math.round(s.v*3.6))
   $('fuel').style.transform='scaleX('+s.boost/100+')'
   $('progress').style.width=100*(c.town?s.free?s.stars/5:clip(1-s.t/c.limit):s.z/c.len)+'%'
-  setText('remaining',c.town?(s.free?'Free ride · ':'')+s.stars+' / 5 stars':Math.ceil(c.len-s.z)+' m left')
+  setText('remaining',c.town?(slow?'70% speed · ':s.free?'Free ride · ':'')+s.stars+' / 5 stars':Math.ceil(c.len-s.z)+' m left')
   if(!$('tracker').hidden){
     const o=s.lines&&!s.port?targetSpot(s):null
     const [title,tip]=s.port?portTracker(s,touch&&!currentPad):trackerText(s,o,touch&&!currentPad)
@@ -816,14 +906,31 @@ function updateHUD(){
   const spill=s.dynamics?.spill,brace=canBrace(spill)
   const panel=!!(touch&&s.dynamics&&save.buttons&&!currentPad)
   $('race').classList.toggle('withDeck',panel)
-  deck.paint(s,panel&&!spill,assist.active)
+  deck.paint(s,panel&&!spill,assist.active,easy())
+  const left=glide.left,thumb=$('thumb')
+  thumb.hidden=!(panel&&left?.steerOnly&&!spill)
+  if(!thumb.hidden){
+    thumb.style.left=left.x+'px';thumb.style.top=left.y+'px'
+    thumb.style.setProperty('--reach',2*left.range+32+'px')
+    thumb.firstChild.style.transform='translateX('+left.dx+'px)'
+  }
+  const side=steeringAxis<-.025?'left':steeringAxis>.025?'right':''
+  if(deck.stick.dataset.side!==side)deck.stick.dataset.side=side
+  const safe=!!(s.trucks&&save.landings&&air&&!spill)
+  const room=safe?airtime(s):0
+  const settle=safe&&!latePop(s)&&!roomFor(s,request(s,{trick:true,dir:steeringAxis})[1],room)
+  $('boostKey').classList.toggle('noRoom',safe&&!roomFor(s,.57,room))
+  $('turnKey').classList.toggle('noRoom',safe&&!roomFor(s,.46,room))
+  $('popKey').classList.toggle('settle',settle)
+  const protectedTouch=protectedUntil>s.t&&!spill
+  $('swipes').classList.toggle('saved',protectedTouch)
   $('swipes').hidden=!(s.dynamics&&touch&&!currentPad&&save.swipes&&!spill)
   if(!$('swipes').hidden){
-    setText('swipes',s.dynamics.wall?'Steer to exit   ·   Hold brake for time':s.rail?'Swipe sideways to switch   ·   Pop to exit':
-      s.trucks?.grace?'Jump off the edge':air?'↔ Spin   ↑ Flip   ↓ Grab':s.manual?'Steer to balance    ·    Release to score':
+    setText('swipes',protectedTouch?'Too late · '+protectedMove+' skipped':s.dynamics.wall?'Steer to exit   ·   Hold brake for time':s.rail?'Swipe sideways to switch   ·   Pop to exit':
+      s.trucks?.grace?'Jump off the edge':settle?'Landing · No tap needed':air?'↔ Spin   ↑ Flip   ↓ Grab':s.manual?'Steer to balance    ·    Release to score':
       s.trucks?.face&&s.trucks.landed?'Carve the slope   ·   Jump to exit':
       s.trucks&&!s.trucks.face&&sidePop(s)?'Jump onto the ramp':
-      s.t<3.5&&panel?'Tap Auto to chain tricks':'Swipe right side    ↑ Boost    ↓ Brake    ↔ Turn')
+      easy()&&s.t<4?'Hold Left or Right · Tap Auto':s.t<3.5&&panel?'Tap Auto to chain tricks':'Swipe right side    ↑ Boost    ↓ Brake    ↔ Turn')
   }
   if(spill&&!spill.braced&&$('event').textContent==='Wipeout'){
     setText('extra',brace?(currentPad?'A to brace':touch?'Tap Brace now':'Space to brace'):spill.reason)
@@ -832,7 +939,7 @@ function updateHUD(){
   if(!$('popKey').hidden){
     $('popKey').classList.toggle('brace',brace)
     if(brace)$('popKey').style.setProperty('--time',(100-spill.age/.46*100)+'%')
-    setText('popLabel',brace?'Brace':air&&!latePop(s)?'Style':s.rail?'Pop':s.dynamics?.wall?'Kick':'Jump')
+    setText('popLabel',brace?'Brace':settle?'Landing':air&&!latePop(s)?'Style':s.rail?'Pop':s.dynamics?.wall?'Kick':'Jump')
   }
   if(air!==wasAir||!!s.rail!==wasRail){
     wasRail=!!s.rail
@@ -850,7 +957,7 @@ function updateHUD(){
     let t=airtime(s),bar=$('air').querySelector('i')
     bar.style.transform='scaleX('+clip(t/1.72)+')'
     bar.style.background=t>.61?'#91ff49':'#ff7637'
-    setText('airtext',(assist.active?'Auto · ':'')+(s.turn?s.move||s.turn.type:s.grabbing?'Grab':t<.59?'Land':'Air')+'   '+t.toFixed(1)+'s')
+    setText('airtext',(assist.active?'Auto · ':'')+(s.turn?s.move||s.turn.type:s.grabbing?'Grab':t<.59?'Landing':'Air')+'   '+t.toFixed(1)+'s')
   }
 }
 
@@ -863,6 +970,11 @@ function cycle(which){
 }
 window.addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey)return
+  if(review){
+    if(e.code==='Escape'){e.preventDefault();closeReview()}
+    else if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)review.toggle()}
+    return
+  }
   if(e.code==='Escape'||e.code==='KeyP'&&['run','pause'].includes(state)){
     e.preventDefault();if(!e.repeat)back();return
   }
@@ -889,9 +1001,11 @@ window.addEventListener('keydown',e=>{
   }
 })
 window.addEventListener('keyup',e=>pressed.delete(e.code))
-window.addEventListener('blur',()=>{reset();pause()})
+window.addEventListener('blur',()=>{reset();pause();if(review){review.running=false;review.draw()}})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();pause()}})
 window.addEventListener('resize',()=>{
+  if(review){view.resize();review.draw();return}
+  if(log&&s)log.release(s.tick)
   if(!$('slope').hidden){
     controlsTouch.reset();deck.reset()
     view.resize()
@@ -900,6 +1014,30 @@ window.addEventListener('resize',()=>{
 })
 // The whole scene receives gestures. The pause button stays above it.
 const scene=$('slope')
+// Only pointers that start on the skating canvas or its action buttons.
+// Keep each role fixed from press to release, even if a jump changes the HUD.
+function traceTouch(e){
+  if(!log||state!=='run'||cut)return
+  const down=e.type==='pointerdown',id=e.pointerId
+  if(!down&&!log.down.has(id))return
+  let role
+  if(down){
+    if(e.button!==0)return
+    const el=e.target.closest('[data-control],#popKey')
+    if(e.target===scene)role=e.clientX<scene.clientWidth/2?'Drag':'Swipe'
+    else if(el?.id==='steerKey'){
+      const box=el.getBoundingClientRect(),x=(e.clientX-box.left)/box.width
+      role=x<.45?'Left':x>.55?'Right':'Steer'
+    }else if(el)role=el.querySelector('span')?.textContent
+    else return
+    if(role==='Turn')role='180°'
+  }
+  log.touch(s.tick,id,down?'down':e.type==='pointermove'?'move':'up',
+    e.clientX/scene.clientWidth,e.clientY/scene.clientHeight,role)
+}
+for(const name of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture']){
+  document.addEventListener(name,traceTouch,{capture:true,passive:true})
+}
 // A dedicated contact point can pop while the other thumb is boosting.
 // It does not release either of the free-form gesture zones.
 function latePop(s){
@@ -923,7 +1061,7 @@ document.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'||e.pointerType==='pen')touch=true
   if(cut||state!=='run'||e.target!==scene||e.button!==0)return
   e.preventDefault()
-  if(!controlsTouch.begin(e.pointerId,e.clientX,e.clientY,scene.clientWidth,scene.clientHeight,performance.now(),s))return
+  if(!controlsTouch.begin(e.pointerId,e.clientX,e.clientY,scene.clientWidth,scene.clientHeight,performance.now(),s,easy()))return
   scene.setPointerCapture(e.pointerId)
   $('race').classList.add('touch')
   if(usingZones(s.c))$('zones').hidden=false
@@ -940,6 +1078,7 @@ function release(e){
 }
 for(let t of ['pointerup','pointercancel','lostpointercapture'])scene.addEventListener(t,release)
 function poll(){
+  if(review)return
   try{currentPad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected)}
   catch{currentPad=null}
   if(!currentPad){pad=lastPad={};return}
@@ -975,12 +1114,20 @@ function input(){
   for(const name of ['boost','brake','reverse','flip','manual','hold'])if(d[name])cmd[name]=true
   if(d.spin){cmd.jump=true;cmd.spinSign=cmd.dir<0?-1:1}
   if(d.slide||d.grind){cmd.trick=true;cmd.railSide=d.slide?-1:1}
-  return assist.read(s,cmd,d.auto||edge.auto,d.held||pressed.has('KeyC')||pad.auto)
+  steeringAxis=cmd.dir||0
+  autoPressed=!!(d.auto||edge.auto||d.held||pressed.has('KeyC')||pad.auto)
+  const result=assist.read(s,cmd,d.auto||edge.auto,d.held||pressed.has('KeyC')||pad.auto)
+  if(!save.landings||!s.trucks)return result
+  return landings.read(s,result,(move,room)=>{
+    protectedUntil=s.t+.84;protectedMove=move
+    log?.note(s.tick,'Skipped '+move+' · '+room.toFixed(2)+'s to land')
+  })
 }
 function frame(now){
   const elapsed=clip((now-prev)/1000,0,1)
   delta=Math.min(elapsed,.12);prev=now;time+=delta
   poll()
+  if(review)review.frame(delta)
   if(state==='locker')drawLocker()
   if(state==='run'&&cut)playCut(elapsed)
   else if(state==='run'){
@@ -989,10 +1136,10 @@ function frame(now){
       count=Math.max(0,count-delta)
       if(Math.ceil(count)!==n&&save.sound)cue(count?'tick':'go')
       setText('shout',Math.ceil(count)||'Go!')
-      edge={};controlsTouch.pending={}
+      edge={};controlsTouch.pending={};deck.edges={};deck.pulse=0
     }else{
       if(s.t>.52)setText('shout','')
-      lag+=delta
+      lag+=delta*(slow?.7:1)
       while(lag>=step&&!s.done){
         let k=input()
         if(s.practice&&!s.tick){
@@ -1000,7 +1147,9 @@ function frame(now){
           coach('',0)
         }
         if(s.flow&&lag<2*step)previousFrame=remember(s,previousFrame)
-        advance(s,tape?tape.sample(k):k);edge={};lag-=step
+        if(tape)k=tape.sample(k)
+        advance(s,k);edge={};lag-=step
+        log?.frame(s,k,autoPressed)
         if(sessionOver(s))endRide(s)
         for(let e of s.events)event(e)
         s.events.length=0
@@ -1024,7 +1173,16 @@ function frame(now){
   }
   requestAnimationFrame(frame)
 }
-function openChallenge(){
+async function openChallenge(){
+  if(review)closeReview(false)
+  if(location.hash.startsWith('#'+tag)&&sportOf().id==='skate'&&state==='home'){
+    const hash=location.hash.slice(1)
+    try{
+      const replay=await decode(hash)
+      if(state==='home'&&location.hash==='#'+hash)watch(replay,true)
+    }catch{notify('Incomplete replay. Try the original link or the text file.')}
+    return
+  }
   if(!location.hash.startsWith('#ride'))return
   try{
     const run=replay(location.hash.slice(1))
@@ -1034,6 +1192,7 @@ function openChallenge(){
   }catch{notify('That run link is incomplete or from a different game version.')}
 }
 show('home')
+if(query.get('practice')==='controls'&&sportOf().id==='skate'&&!location.hash)controlPractice()
 if(query.get('practice')==='ramps'&&sportOf().id==='skate'&&!location.hash)rampPractice()
 if(query.get('reel')==='nutcracker'&&sportOf().id==='skate'&&!location.hash)invite()
 if(query.get('event')==='sailing'&&sportOf().id==='skate'&&!location.hash)dialog('sailing',sailingBoard(save.circuit.sailing,button))
