@@ -229,11 +229,12 @@ export class Studio{
     const spread=crash?clip(s.fall*2)*(.54+crash.severity*.44):s.fall?.38:0
     const follow=less?0:back+(s.flow?.wind??(s.boosting?1:0))*(s.flow?.49:.31)+spread+clip(this.alt*.099)*.39
     if(!s.flow||dt>0)this.pull=mix(this.pull,follow,dt?1-Math.exp(-dt*6):1)
-    const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+this.pull
+    const close=clip((.95-W/H)*1.9),zoom=s.cutaway?.zoom||0
+    const distance=mix(4.68-close*.77+this.pull,max(2.84,1.55*H/W),zoom)
     // A portrait screen has less room for the board to roll away. Widen
     // the framing and share some of it with the board until the remount.
     const dx=crash&&!less?(crash.deck.x-s.x)*cs-(crash.deck.z-s.z)*sn:0
-    const pan=clip(dx*.4,-.75,.75)*close*clip(s.fall*2.4)
+    const pan=s.cutaway?0:clip(dx*.4,-.75,.75)*close*clip(s.fall*2.4)
     this.pan=mix(this.pan,pan,1-Math.exp(-dt*10))
     const x=s.x-distance*sn+cs*this.pan,z=s.z-distance*cs-sn*this.pan
     let lift=map>=10?chaseLift(s,sn,cs,distance,ground,this.alt):0
@@ -244,8 +245,8 @@ export class Studio{
     // in the rider's legs. Tie the horizon to the camera lift on tall banks.
     const rise=s.flow?.72*alt+.28*this.alt:this.alt*.877
     const jolt=crash&&!less?clip(1-(crash.age-crash.lastBang)*6)*crash.severity:0
-    const y=ground+1.77+rise+lift+.046*jolt*sin(51*s.t)
-    const f=H*(1.065-.33*close),horizon=H*(.364+.023*close)-(this.alt*(s.flow?.058:map>=10?.045:.115)+lift)*f/distance
+    const y=ground+1.77+rise+lift+.046*jolt*sin(51*s.t)-.72*zoom
+    const f=H*(1.065-.33*close),horizon=H*(.364+.023*close-.081*zoom)-(this.alt*(s.flow?.058:map>=10?.045:.115)+lift)*f/distance
     const visible=visibleFrom(x,z,sn,cs,W/(2*f),range+5)
     m.reset();m.rider=this.crew[this.rider];m.streetCrew=this.crew;m.fast=fast
     const heading=s.flow?boardYaw(s):street?s.heading:this.yaw

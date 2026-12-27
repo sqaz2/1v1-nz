@@ -219,7 +219,13 @@ export function fallPose(f){
   const roll=f.roll*(1-rise)
   const kick=max(0,f.age-f.contact)
   const scissor=f.severity*exp(-kick*3.2)*sin(kick*12)*(f.braced?.54:1)
-  return {side:f.side,reach:reach*(1-up),drop:drop*(1-rise),load:load*(1-rise),roll,scissor,
+  const pose={side:f.side,reach:reach*(1-up),drop:drop*(1-rise),load:load*(1-rise),roll,scissor,
     tuck:smooth((.62-left)/.26)*(1-up),
     bounce:.064*f.severity*sin(PI*clamp((f.age-f.shoulder)/.22))}
+  if(f.reel){
+    pose.reel=f.reel
+    for(const k of ['drop','load','reach'])pose[k]=mix(pose[k],1,f.reel.weight)
+    for(const k of ['scissor','roll','tuck','bounce'])pose[k]*=1-f.reel.weight
+  }
+  return pose
 }

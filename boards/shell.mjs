@@ -76,6 +76,13 @@ export function mount(){
     <div id="shout" aria-live="polite"></div>
     <div id="feed"><b id="event"></b><small id="extra"></small></div>
     <div id="quote" dir="auto"></div>
+    <div id="reel" hidden>
+      <div class="reelTop">
+        <small>Rare wipeout <span>✦</span> <time id="reelTime">1:00</time></small>
+        <strong id="headline">The Nutcracker</strong>
+      </div>
+      <button type="button" class="btn primary" data-do="skip" id="skip">Get up</button>
+    </div>
     <div id="air" hidden><small id="airtext"></small><div><i></i></div></div>
     <div class="instruments"><div class="velocity"><strong id="velocity"></strong> <small>km/h</small></div>
       <div class="tank"><span data-icon="bolt"></span><div><i id="fuel"></i></div></div></div>
@@ -85,6 +92,23 @@ export function mount(){
       <div><b>Tap to jump</b><span>Tap in air for a trick</span></div>
     </div>
     <div id="keyboard"></div>
+    <div id="deckKeys" hidden>
+      <div id="steering">
+        <button type="button" id="steerKey" data-control="steer" aria-label="Press the ends or drag to steer">
+          <svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg>
+          <b>Steer</b><i></i>
+          <svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg>
+        </button>
+        <button type="button" id="manualKey" data-control="manual"><svg viewBox="0 0 32 21"><path d="m4 16 24-11M13 18h7l-4-5Z"/></svg><span>Manual</span></button>
+        <button type="button" id="brakeKey" data-control="brake"><svg viewBox="0 0 32 21"><path d="M7 4l9 5 9-5M7 11l9 5 9-5"/></svg><span>Brake</span></button>
+      </div>
+      <div id="trickKeys">
+        <button type="button" id="turnKey" data-control="reverse"><svg viewBox="0 0 32 21"><path d="M7 6h13a5.5 5.5 0 0 1 0 11H8M12 1 6 6l6 5"/></svg><span>Turn</span></button>
+        <button type="button" id="boostKey" data-control="boost"><svg viewBox="0 0 32 21"><path d="m7 10 9-6 9 6m-18 7 9-6 9 6"/></svg><span>Boost</span></button>
+        <button type="button" id="autoKey" data-control="auto" aria-label="Auto tricks"><svg viewBox="0 0 32 21"><path d="m5 4 7 7-7 7m11-14 7 7-7 7"/></svg><span>Auto</span></button>
+      </div>
+    </div>
+    <div id="swipes" hidden></div>
     <button id="popKey" type="button" hidden>
       <svg viewBox="0 0 38 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <path d="M19 13V3m-6 6 6-6 6 6M3 20q3 3 7 2l18-4q4-1 6-5"/>

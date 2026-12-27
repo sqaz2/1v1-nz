@@ -40,6 +40,11 @@ function hit(freq,dur,vol,delay=0){
 export function cue(type,s,force=0){
   if(!ctx)return
   if(s?.dynamics){
+    if(type==='rip'){
+      for(let j=0;j<9;j++)hit(1030+j*299,.033,.39-j*.017,j*.019)
+      hit(330,.18,.68,.167);note(255,.089,.19,'triangle',61,.161)
+      return
+    }
     if(type==='crash'){hit(790,.092,.28);hit(3300,.093,.17,.046);return}
     if(type==='clatter'){
       hit(1360,.086,.28+.47*force);hit(3200,.056,.24,.027)
@@ -84,6 +89,10 @@ export function cue(type,s,force=0){
 export function reaction(s,enabled){
   return ctx?reactions.play(ctx,master,enabled?s:null)||'':''
 }
+export function warmReel(){if(ctx)reactions.warm(ctx)}
+export function quip(s,kind){if(ctx)reactions.event(ctx,s,kind)}
+export function reelVoice(cut,enabled){return reactions.reel(ctx,master,cut,enabled)}
+export function endVoice(f){reactions.finish(ctx,f)}
 export function play(s,music){
   if(!ctx||!edge)return
   if(!s)reactions.play(ctx,master,null)

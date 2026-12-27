@@ -143,8 +143,9 @@ export class Plaza{
     else this.yaw+=Math.atan2(sin(diff),cos(diff))*min(1,dt*10)
     const angle=this.yaw,si=sin(angle),co=cos(angle)
     let narrow=W/H<.9,F=H*clip(W/H*.85,.57,1.05),horizon=H*(narrow?.35:.327)
-    let distance=F/(H*(narrow?.13:.156))+alt*.35
-    const Y=alt*.70+distance*(H*(narrow?.67:.747)-horizon)/F
+    const zoom=s.cutaway?.zoom||0
+    let distance=F/(H*((narrow?.13:.156)+zoom*(narrow?.092:.18)))+alt*.35
+    const Y=alt*.70+distance*(H*((narrow?.67:.747)-.089*zoom)-horizon)/F
     const origin=groundY(c,s.x,s.z)
     const P=(x,z,y=0)=>{
       if(c.map>=10)y+=groundY(c,x,z)-origin
@@ -516,7 +517,7 @@ export class Plaza{
       const b=s.dynamics.spill.deck
       const deck=P(b.x,b.z,b.y-groundY(c,b.x,b.z))
       if(deck[3]>.65)rider(g,deck[0],deck[1],deck[2],{c,deckOnly:true,flip:b.pitch},suit,t,1.02+angle-b.yaw)
-      rider(g,p[0],p[1],k,s,suit,t,1.02+angle-s.heading)
+      rider(g,p[0],p[1],k,s,suit,t,(1.02+angle-s.heading)*(1-zoom)+.26*zoom)
     }else drawBoarder(g,p[0],p[1],k,s,suit,t,true)
     if(!less&&s.rail)sparks(g,p[0],p[1],k,t)
     let sunX=(1216/2048-off)*sw
@@ -525,6 +526,7 @@ export class Plaza{
   }
 }
 export function mapInset(g,W,H,s,ghost){
+  if(s.cutaway)return
     const c=s.c
     // An always north-up inset makes the five collectible spots navigable.
     const size=clip(min(W,H)*.18,74,127),mx=W-size*.5-W*.033,my=max(H*.125+10,68)+size/2

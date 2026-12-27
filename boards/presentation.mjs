@@ -44,7 +44,7 @@ export function chaseYaw(yaw,s,dt,less){
   const hold=less?0:clip((f.plant-.075)*7)
   const yawBias=f.grindYaw*.84+hold*((f.impactYaw||0)-f.grindYaw*.84)
   const crash=s.dynamics?.spill
-  const arc=crash&&!less?crash.side*.52*clip(crash.age*2.2)*clip(s.fall*2.3):0
+  const arc=crash&&!less?crash.side*(.52+.84*(s.cutaway?.zoom||0))*clip(crash.age*2.2)*clip(s.fall*2.3):0
   const aim=s.heading+yawBias+(less?0:.05*f.bend)+arc-f.skid*.12
   if(dt<=0)return yaw
   // Move the camera into a carve. Absorb changes in board direction at

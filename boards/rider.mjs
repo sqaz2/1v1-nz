@@ -20,6 +20,7 @@ const ink='#101c31', navy='#25334b', black='#080f20'
 export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
   const [,coat,hi,lo,accent]=suits[suit]
   const q=r.dynamics?.spill&&fallPose(r.dynamics.spill)
+  const reel=q?.reel
   const lean=r.lean||0,fall=q?0:r.fall||0,air=r.rail?0:clip((r.air||0)*1.4),slide=!!r.rail,grab=air*Number(!!r.grabbing)
   const gear=r.c?.gear||r.gear||'snow',skate=gear==='skate'
   let style=r.style||0,kick=Math.abs(sin(style*.5)),manual=(r.rail||r.air)?0:r.weight??clip((r.manual||0)*6)
@@ -34,6 +35,10 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
   const cb=cos(pitch),sb=sin(pitch),cc=cos(tilt),sc=sin(tilt)
   const faces=[],pivot=.76-crouch, view=angle===null?.265:.075, small=scale<32
   function vertex(v){
+    if(reel){
+      const [x,y,z]=v,c=cos(reel.theta),s=sin(reel.theta)
+      v=[x,.28+(y-.28)*c-z*s,z*c+(y-.28)*s+reel.shift]
+    }
     let u=v[0]*ca-v[2]*sa,w=v[0]*sa+v[2]*ca,h=v[1]-pivot
     let a=h*cb-w*sb,b=h*sb+w*cb
     let j=u*cc+a*sc+sc*pivot*(1-air),k=a*cc-u*sc+pivot
@@ -97,11 +102,21 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
     hips[1]-=.34*q.drop+.14*q.load
     neck[0]+=.49*q.drop;neck[1]-=.81*q.drop+.2*q.load
     neck[2]-=.28*q.roll
+    if(reel){
+      neck[1]-=.25*reel.curl
+      neck[0]-=.085*reel.curl
+    }
   }
   const head=add(neck,[.065,.175,.03])
   for(let j of [-1,1]){
     const ankle=[j*(skate?.25:.345),.13+(skate?.115+kick*.26:0),.01],knee=[j*.36+.082-.11*manual,.44-crouch*.36-(j===1?.085:0)*manual,.19+crouch*.48+manual*.1],hip=add(hips,[j*.135,0,0])
     if(q){ankle[0]-=.58*q.drop;knee[0]-=.23*q.drop;knee[1]-=.16*q.drop}
+    if(reel){
+      const target=[-.79+.41*reel.curl,.2-.19*reel.curl+j*.1*reel.kick,j*.12]
+      ankle.splice(0,3,...along(ankle,target,reel.weight))
+      knee.splice(0,3,...along(knee,[-.41+.2*reel.curl,.24-.42*reel.curl,j*.14],reel.weight))
+      hip.splice(0,3,...along(hip,add(hips,[0,0,j*.1]),reel.weight))
+    }
     if(skate){
       let sole=add(ankle,[j*.01,-.056,.046])
       tube(add(sole,[0,-.06,0]),add(sole,[0,-.024,0]),.112,.113,'#fff9e9',1.74)
@@ -126,7 +141,7 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
       band(ankle,knee,.61,.77,.154,.158,'#1e2941')
     }
   }
-  ca=cos(yaw-.62);sa=sin(yaw-.62)
+  ca=cos(yaw-.62*(1-(reel?.weight||0)));sa=sin(yaw-.62*(1-(reel?.weight||0)))
   band(hips,neck,-.19,.26,.255,.214,ink,.8)
   band(hips,neck,-.10,.31,.263,.255,coat,.79,small?6:10)
   band(hips,neck,.31,.76,.255,.285,coat,.79,small?6:10)
@@ -145,6 +160,10 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
     let hand=add(elbow,[j*(.230+air*.06+.063*manual),-.135+j*.12+air*.09+manual*(.16-.115*j)-j*.09*sway,.134+j*.072])
     if(q){
       hand=along(hand,[neck[0]+.28,.102,j*.37],q.reach)
+      if(reel){
+        shoulder=along(shoulder,add(neck,[-.072,0,j*.17]),reel.weight)
+        hand=along(hand,[-.045,.064,j*.073],reel.guard)
+      }
       elbow=along(shoulder,hand,.48);elbow[2]+=j*.14*q.reach
     }
     if(j===-1&&(grab||r.move==='Method')){

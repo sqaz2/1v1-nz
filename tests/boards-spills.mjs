@@ -235,9 +235,9 @@ test('only the current challenge format applies brace and retains an exact repla
   }
 })
 test('voice rotation covers every clip before repeating, cooldown crosses restarts and pause stops the source',()=>{
-  const voices=new Reactions(),ids=Array.from({length:24},()=>voices.next())
-  assert.equal(new Set(ids.slice(0,12)).size,12)
-  assert.equal(new Set(ids.slice(12)).size,12)
+  const voices=new Reactions(),ids=Array.from({length:32},()=>voices.next())
+  assert.equal(new Set(ids.slice(0,16)).size,16)
+  assert.equal(new Set(ids.slice(16)).size,16)
   for(const i of ids)assert(statSync(asset('voice/'+String(i+1).padStart(2,'0')+'.mp3')).size>4000)
   let starts=0,stops=0
   const ctx={currentTime:10,createBufferSource(){return {connect:x=>x,start(){starts++},stop(){stops++}}},createGain(){return {gain:{},connect(){}}}}

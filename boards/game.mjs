@@ -18,8 +18,11 @@ import {tour,endRide,create,suits,advance,step,clock,clip,airtime,value,badges,o
 import {View} from './render.mjs'
 import {mountain,panorama} from './scenery.mjs'
 import {rider} from './rider.mjs'
-import {audio,cue,play,reaction} from './sound.mjs'
+import {audio,cue,play,reaction,quip,warmReel,reelVoice,endVoice} from './sound.mjs'
+import {RareFall,demoInput,duration,headline,reelFrame} from './blooper.mjs'
 import {canBrace} from './spills.mjs'
+import {TrickAssist} from './assist.mjs'
+import {TouchDeck} from './deck.mjs'
 mount()
 const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)]
 const glyphs={
@@ -81,6 +84,12 @@ const glide=new Gestures(),zones=new Zones()
 let controlsTouch=glide,opponent=null,tape=null,remote=false
 let goalMask=0
 let wasAir=false,wasRail=false,hintsActive=false,previousFrame
+const assist=new TrickAssist()
+const rare=new RareFall()
+let cut=null
+const deck=new TouchDeck($('deckKeys'),()=>state==='run'&&!cut&&s?.dynamics&&!count&&!s.fall,()=>{
+  hintsActive=false;$('hints').hidden=true;coach('',0)
+})
 const total=()=>tour.filter(c=>save.records[c.id]?.medal).length
 const sportOf=()=>sports.find(sp=>sp.id===tour[selected].gear)
 const group=()=>tour.filter(c=>c.gear===tour[selected].gear)
@@ -130,10 +139,12 @@ document.addEventListener('fullscreenchange',()=>{
   $('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
 })
 function reset(){
+  deck.reset();assist.reset()
   pressed.clear();controlsTouch.reset();edge={}
   $('hints').hidden=true;hintsActive=false
 }
 function show(page){
+  if(page!=='run'&&cut)clearCut()
   state=page;reset();document.activeElement?.blur()
   let run=page==='run'
   for(let p of ['home','courses','locker'])$(p).hidden=page!==p
@@ -233,6 +244,17 @@ function dialog(page,html){
 }
 const button=(action,text,on=false)=>'<button class="btn '+(on?'primary':'')+'" data-do="'+action+'">'+text+'</button>'
 const closeBtn='<button class="close" aria-label="Close" data-do="back">'+icon('x')+'</button>'
+const touchGuide=`<div class="thumbGuide">
+  <div class="comboTip"><b>Auto</b><span>Tap for a combo. Hold through a ramp for longer tricks. Steer to change the move.</span></div>
+  <div class="swipeChart">
+    <b>Right half</b><b>Ground</b><b>In air</b>
+    <strong>Tap</strong><span>Jump</span><span>Style</span>
+    <strong>↔ Swipe</strong><span>Turn</span><span>Spin</span>
+    <strong>↑ Up</strong><span>Boost</span><span>Flip</span>
+    <strong>↓ Down</strong><span>Brake</span><span>Grab</span>
+  </div>
+  <p><b>Left half</b> · Drag to steer. Hold low to balance. Swipe anywhere above the buttons.</p>
+</div>`
 function guide(){
   under=state
   const c=tour[selected],gear=c.gear,ms=moves[gear],manual=turnLabels[gear]
@@ -272,20 +294,25 @@ function guide(){
   if(isBoard(c))rows.push(['1v1 duel','Pass the device or copy a challenge link after a run. The blue ghost replays the first rider. '+rule(c)],['Career','Finish solo runs to keep goals and earn special kits. Jump off after grinding 2 m and land a trick for a rail exit bonus.'])
   if(touch)rows.push(keys)
   else rows.unshift(keys)
-  if(c.town&&(under!=='pause'||s?.dynamics)){
+  const modern=c.town&&(under!=='pause'||s?.dynamics)
+  if(modern){
     rows.unshift(
+      ['Auto tricks','Try Auto on the way up a ramp for a kickflip, varial kickflip and grab. You can also tap midair. A manual trick takes over. Use C on a keyboard or LB on a gamepad.'],
+      ['Two thumbs','Drag the steering bar, or press either arrow. Hold Boost or Brake on the ground. Turn and Boost change to Spin and Flip in the air. Hold Manual to balance or catch the pool rim.'],
       ['Wall exit','Steer left or right as the stamp appears. Brake for a longer hold. Jump becomes Kick on the wall. Tap it to launch.'],
       ['Brace','The rider reaches out automatically. Tap Brace in the first half second of a fall to shorten the slide. On keyboard press Space, on a gamepad press A.'],
       ['Hard hit','A square hit against the side of a rail or ramp at 60 km/h can throw you. Brake early, jump over it or turn to skim along the side.'],
-      ['Jump button','The round button changes with the move. Jump on the ground, Pop on a rail and Style in the air. Tap just before landing to jump again.']
+      ['Jump button','Jump on the ground, Pop on a rail and Style in the air. Tap just before landing to jump again. Hold Grab in the air or Rim above the pool to catch the edge.']
     )
   }
   if(currentPad)rows.unshift(['Gamepad','Stick to steer, A to jump or spin, B to flip, X for style, Y to turn back, RT to boost, LT to brake.'])
-  dialog('guide',closeBtn+'<small>'+sportOf().name+'</small><h2 id="dialogTitle">How to ride</h2><div class="guide">'+rows.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'+checks()+button('back','Got it',true))
+  dialog('guide',closeBtn+'<small>'+sportOf().name+'</small><h2 id="dialogTitle">How to ride</h2>'+
+    (modern?touchGuide:'')+'<div class="guide">'+rows.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'+
+    checks()+(modern&&under!=='pause'?button('blooper','Watch blooper'):'')+button('back','Got it',true))
 }
 function checks(){
   const options=[['music','Music during runs'],['reduced','Reduce motion']]
-  if(tour[selected].town)options.push(['voices','Wipeout voices'],['blood','Cuts and blood streaks'])
+  if(tour[selected].town)options.unshift(['buttons','Large touch controls'],['swipes','Show gesture tips'],['voices','Skater voices'],['bloopers','Rare wipeout scenes'],['blood','Cuts and blood streaks'])
   if(tour[selected].gear==='snow')options.push(['zones','Use Frostline sliding touch zones'])
   const graphics='<label class="check graphics">Graphics<select aria-label="Graphics" data-option="graphics">'+
     [['auto','Auto'],['detail','Detail'],['speed','Speed'],['classic','Classic 2D']].map(([v,t])=>'<option value="'+v+'" '+(save.graphics===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
@@ -327,6 +354,9 @@ function goalList(c,run=null,fresh=[]){
 }
 function pause(){
   if(state!=='run')return
+  if(cut)return dialog('pause','<small>Rare wipeout</small><h2 id="dialogTitle">Paused</h2>'+
+    button('resume','Resume',true)+button('skip',cut.preview?'End replay':'Get up')+button('home','Main menu')+
+    soundCheck()+checks())
   const practice=s.session?'':s.free?(s.c.town?button('endFree','End free ride'):''):!s.duel&&s.c.town?button('free','Start free ride'):''
   const paint=s.contact?.marks.length?'<p>Wall stamps in this park · '+s.contact.marks.length+'</p>':''
   const goals=paint+(s.free||s.duel?'':goalList(s.c,s))
@@ -335,7 +365,8 @@ function pause(){
 }
 function resume(){
   audio(save.sound);soundIcon();show('run')
-  if(count<=0)count=.98
+  if(cut){prev=performance.now();if(!cut.preview&&!save.bloopers)finishCut()}
+  else if(count<=0)count=.98
   view.resize()
 }
 function back(){
@@ -352,6 +383,73 @@ function back(){
 }
 function coach(text,seconds=2.8){
   $('coach').textContent=text;coachUntil=s.t+seconds
+}
+const soundCheck=()=>'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+'>Sound</label>'
+function invite(){
+  dialog('invite',closeBtn+'<small>Streetline / Bloopers</small><h2 id="dialogTitle">The Nutcracker</h2>'+
+    '<p>One bad flip. Sixty seconds of regret. Skip whenever you like.</p>'+
+    soundCheck()+'<label class="check"><input data-option="voices" type="checkbox" '+(save.voices?'checked':'')+'>Skater voices</label>'+
+    button('watch','Play blooper',true)+button('home','Back to Streetline'))
+}
+function beginCut(preview=false){
+  reset();play(null,false)
+  cut={preview,age:preview?-1:0}
+  if(preview){
+    s=create(9,true)
+    s.dynamics.blood=save.blood
+    count=0;show('run');view.resize();view.course(s)
+    if(save.sound&&save.voices)warmReel()
+  }
+  lag=0;previousFrame=undefined
+  setText('quote','');setText('skip',preview?'Skip replay':'Get up')
+  setText('headline',headline(0));setText('reelTime','1:00')
+  $('race').classList.add('cutaway');$('reel').hidden=false
+  if(save.sound&&!preview)cue('rip',s)
+}
+function clearCut(){
+  endVoice(s.dynamics.spill);cut=null
+  $('race').classList.remove('cutaway');$('reel').hidden=true
+  setText('quote','');reset()
+}
+function finishCut(){
+  if(!cut)return
+  const preview=cut.preview
+  clearCut()
+  if(preview){
+    if(query.has('reel'))history.replaceState(null,'',location.pathname)
+    show('home')
+  }else{
+    if(state!=='run')show('run')
+    feedUntil=0;coachUntil=0
+    view.draw(s,time,save.suit,ghost,save.reduced)
+    updateHUD()
+  }
+}
+function playCut(elapsed){
+  if(cut.age<0){
+    lag+=delta
+    while(lag>=step){
+      advance(s,demoInput(s.tick));lag-=step
+      if(save.sound)for(const e of s.events)cue(e.kind,s,e.force)
+      s.events.length=0
+      const f=s.dynamics.spill
+      if(f?.hit&&!canBrace(f)){
+        cut.age=0;lag=0
+        if(save.sound)cue('rip',s)
+        break
+      }
+      if(s.t>5)return finishCut()
+    }
+    view.draw({...s,cutaway:{zoom:0}},time,save.suit,null,save.reduced)
+    return
+  }
+  cut.age+=elapsed
+  if(cut.age>=duration)return finishCut()
+  const left=Math.ceil(duration-cut.age)
+  setText('reelTime',left===60?'1:00':'0:'+String(left).padStart(2,'0'))
+  setText('headline',headline(cut.age))
+  setText('quote',reelVoice(cut,save.sound&&save.voices))
+  view.draw(reelFrame(s,cut.age,save.reduced),time,save.suit,null,save.reduced)
 }
 function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null,scout){
   previousFrame=undefined
@@ -379,10 +477,11 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   $('race').classList.toggle('duel',duel)
   audio(save.sound);show('run')
   if(s.dynamics&&save.sound&&save.voices)reaction(s,true)
+  if(s.dynamics&&save.bloopers&&save.sound&&save.voices)warmReel()
   view.resize();view.course(s);count=session?.kind==='spot'||s.port?.order?1.12:2.35;lag=0;feedUntil=0;wasAir=null
   $('course').textContent=session?.kind==='drill'?stamps[session.id].name:s.port?.rival?'vs '+s.port.rival.name:session?.kind==='cup'?'Heat '+(session.round+1)+' / 3':s.c.name
   $('race').classList.toggle('town',!!s.c.town)
-  hintsActive=touch&&!currentPad&&!usingZones(s.c)
+  hintsActive=touch&&!currentPad&&!usingZones(s.c)&&!(s.dynamics&&save.buttons)
   $('hints').hidden=!hintsActive
   $('slope').setAttribute('aria-label',sportOf().name+' at '+s.c.name)
   $('balance').hidden=$('chain').hidden=true
@@ -393,7 +492,7 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   setText('shout','3')
   if(session||s.lines&&!duel){coach('',0);hintsActive=false;$('hints').hidden=true}
   else if(s.duel)coach(opponent?'Beat '+resultLabel(opponent):rule(s.c),3)
-  else if(s.c.map===10&&s.contact)coach(touch?'Jump up the pool wall. Hold lower left to grind the rim.':'Jump up the wall. Hold X to grind the rim.',4)
+  else if(s.c.map===10&&s.contact)coach(touch&&save.buttons&&s.dynamics?'Tap Auto up the wall. Hold Rim to grind.':touch?'Jump up the pool wall. Hold lower left to grind the rim.':'Jump up the wall. Hold X to grind the rim.',4)
   else if(s.c.map===10)coach(touch?'Hold lower left at the pool edge to grind. Tap right to pop out.':'Hold X at the pool edge to grind. Jump to pop out.',4)
   else if(s.c.map===11)coach(touch?'Swipe down on the right near the top of a wall to stall.':'Brake near the top of a wall to stall.',4)
   else if(s.c.map===12)coach('Jump up the banks. Look for stars on the high decks.',3)
@@ -566,6 +665,9 @@ function doAction(action,i){
     }
     case 'pin':s.target=i;resume();break
     case 'start':start();break
+    case 'blooper':invite();break
+    case 'watch':beginCut(true);break
+    case 'skip':finishCut();break
     case 'next':start(group()[group().findIndex(c=>c.id===selected)+1]?.id??selected);break
     case 'restart':start(selected,s.free,s.duel,opponent,remote,s.session,s.port?.scout);break
     case 'duel':duelSetup();break
@@ -605,6 +707,7 @@ document.addEventListener('change',e=>{if(e.target.dataset.option==='sound'){aud
 function event(e){
   if(e.kind==='stamp')savePaint(s,storage)
   if(save.sound)cue(e.kind,s,e.force)
+  if(save.sound&&save.voices&&s.dynamics)quip(s,e.kind)
   if(e.kind==='end'){results();return}
   if(s.lines&&!s.session&&s.target!==undefined&&has(s.lines.mask,s.target))delete s.target
   if(e.kind==='land'||e.kind==='crash'||e.kind==='trick')view.burst(s,e.kind==='crash'?45:24)
@@ -622,6 +725,9 @@ function event(e){
     $('extra').textContent=e.detail;feedUntil=s.t+(bad?1.1:e.kind==='gate'?.62:1.14)
     if(s.dynamics&&e.kind==='stamp'){
       setText('extra','Steer to exit · Brake to hold'+(s.air?'':touch?' · Tap Kick':' · Jump to kick off'))
+    }
+    if(touch&&s.dynamics&&save.buttons&&e.kind==='kicker'&&s.flow.vert){
+      setText('extra','Hold Rim to catch the edge')
     }
     if(touch&&navigator.vibrate&&!save.reduced)navigator.vibrate(bad?55:13)
   }
@@ -669,6 +775,15 @@ function updateHUD(){
   if(s.t>coachUntil&&$('coach').textContent)$('coach').textContent=''
   const air=s.air>0
   const spill=s.dynamics?.spill,brace=canBrace(spill)
+  const panel=!!(touch&&s.dynamics&&save.buttons&&!currentPad)
+  $('race').classList.toggle('withDeck',panel)
+  deck.paint(s,panel&&!spill,assist.active)
+  $('swipes').hidden=!(s.dynamics&&touch&&!currentPad&&save.swipes&&!spill)
+  if(!$('swipes').hidden){
+    setText('swipes',s.dynamics.wall?'Steer to exit   ·   Hold brake for time':s.rail?'Swipe sideways to switch   ·   Pop to exit':
+      air?'↔ Spin   ↑ Flip   ↓ Grab':s.manual?'Steer to balance    ·    Release to score':
+      s.t<3.5&&panel?'Tap Auto to chain tricks':'Swipe right side    ↑ Boost    ↓ Brake    ↔ Turn')
+  }
   if(spill&&!spill.braced&&$('event').textContent==='Wipeout'){
     setText('extra',brace?(currentPad?'A to brace':touch?'Tap Brace now':'Space to brace'):spill.reason)
   }
@@ -686,6 +801,7 @@ function updateHUD(){
     hints[11]=air?'Style':s.rail?'Switch':turnLabels[c.gear]
     if(air)hints[7]='Spin'
     if(c.town)hints.push(currentPad?'Y':'R','Turn back')
+    if(s.dynamics)hints.push(currentPad?'LB':'C','Auto')
     $('keyboard').innerHTML=hints.map((str,i)=>i%2?' '+str+'</span>':'<span><kbd>'+str+'</kbd>').join('')
   }
   $('air').hidden=!air
@@ -693,7 +809,7 @@ function updateHUD(){
     let t=airtime(s),bar=$('air').querySelector('i')
     bar.style.transform='scaleX('+clip(t/1.72)+')'
     bar.style.background=t>.61?'#91ff49':'#ff7637'
-    setText('airtext',(s.turn?s.move||s.turn.type:s.grabbing?'Grab':t<.59?'Land':'Air')+'   '+t.toFixed(1)+'s')
+    setText('airtext',(assist.active?'Auto · ':'')+(s.turn?s.move||s.turn.type:s.grabbing?'Grab':t<.59?'Land':'Air')+'   '+t.toFixed(1)+'s')
   }
 }
 
@@ -711,7 +827,11 @@ window.addEventListener('keydown',e=>{
   }
   if(e.code==='KeyM'&&!e.repeat&&state!=='pause'){doAction('sound');return}
   if(state==='run'){
-    let k=controls[e.code]
+    if(cut){
+      if(e.code==='Space'||e.code==='Enter'){e.preventDefault();if(!e.repeat)finishCut()}
+      return
+    }
+    let k=e.code==='KeyC'&&s.dynamics?'auto':controls[e.code]
     if(k){
       e.preventDefault()
       if(!e.repeat){edge[k]=true;pressed.add(e.code)}
@@ -732,9 +852,9 @@ window.addEventListener('blur',()=>{reset();pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();pause()}})
 window.addEventListener('resize',()=>{
   if(!$('slope').hidden){
-    controlsTouch.reset()
+    controlsTouch.reset();deck.reset()
     view.resize()
-    if(state!=='run'&&s)view.draw(s,time,save.suit,ghost,save.reduced)
+    if(s)view.draw(cut?.age>=0?reelFrame(s,cut.age,save.reduced):s,time,save.suit,cut?null:ghost,save.reduced)
   }
 })
 // The whole scene receives gestures. The pause button stays above it.
@@ -745,7 +865,7 @@ function latePop(s){
   return s.flow.autoExit&&s.flow.grace>0||airtime(s)<.128
 }
 function pressPop(){
-  if(state!=='run'||!s.contact||count>0||s.fall&&!canBrace(s.dynamics?.spill))return
+  if(cut||state!=='run'||!s.contact||count>0||s.fall&&!canBrace(s.dynamics?.spill))return
   if(s.air&&!latePop(s))edge.trick=true
   else edge.jump=true
   hintsActive=false;$('hints').hidden=true;coach('',0)
@@ -760,7 +880,7 @@ $('popKey').addEventListener('click',e=>{if(e.detail===0)pressPop()})
 scene.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'||e.pointerType==='pen')touch=true
-  if(state!=='run'||e.target!==scene||e.button!==0)return
+  if(cut||state!=='run'||e.target!==scene||e.button!==0)return
   e.preventDefault()
   if(!controlsTouch.begin(e.pointerId,e.clientX,e.clientY,scene.clientWidth,scene.clientHeight,performance.now(),s))return
   scene.setPointerCapture(e.pointerId)
@@ -784,8 +904,11 @@ function poll(){
   if(!currentPad){pad=lastPad={};return}
   const b=i=>currentPad.buttons[i]?.pressed,x=currentPad.axes[0]||0,y=currentPad.axes[1]||0
   pad={left:b(14)||x<-.55,right:b(15)||x>.55,axis:Math.abs(x)>.16?x:0,jump:b(0),trick:b(2),reverse:b(3),boost:b(7)||b(5),brake:b(6),flip:b(1),pause:b(9),down:b(13)||y>.55,up:b(12)||y<-.55}
+  pad.auto=b(4)
   let hit=k=>pad[k]&&!lastPad[k]
+  if(state==='run'&&hit('auto'))edge.auto=true
   if(hit('pause')&&['run','pause'].includes(state))back()
+  else if(state==='run'&&cut){if(hit('jump'))finishCut()}
   else if(state==='run'){if(hit('jump'))edge.jump=true;if(hit('flip'))edge.flip=true;if(hit('trick'))edge.trick=true;if(hit('reverse'))edge.reverse=true}
   else if(hit('flip'))back()
   else if(hit('jump')){
@@ -802,15 +925,24 @@ function input(){
   const both=keys.includes('left')&&keys.includes('right'),k=name=>keys.includes(name)||pad[name]
   const t=controlsTouch.read(performance.now(),s)
   let dir=both?0:t.active?t.dir:pad.axis||(Number(!!(k('right')||edge.right))-Number(!!(k('left')||edge.left)))
-  return {dir,manual:k('trick')||t.manual,trick:edge.trick||t.trick,reverse:edge.reverse||t.reverse,
+  const cmd={dir,manual:k('trick')||t.manual,trick:edge.trick||t.trick,reverse:edge.reverse||t.reverse,
     brake:both||k('brake')||t.brake,boost:k('boost')||edge.boost||t.boost,hold:k('jump')||t.hold,
     jump:edge.jump||t.jump,flip:edge.flip||t.flip,spinSign:t.spinSign,railSide:t.railSide}
+  if(!s.dynamics)return cmd
+  const d=deck.read()
+  if(d.axis!==undefined)cmd.dir=d.axis
+  for(const name of ['boost','brake','reverse','flip','manual','hold'])if(d[name])cmd[name]=true
+  if(d.spin){cmd.jump=true;cmd.spinSign=cmd.dir<0?-1:1}
+  if(d.slide||d.grind){cmd.trick=true;cmd.railSide=d.slide?-1:1}
+  return assist.read(s,cmd,d.auto||edge.auto,d.held||pressed.has('KeyC')||pad.auto)
 }
 function frame(now){
-  delta=clip((now-prev)/1000,0,.12);prev=now;time+=delta
+  const elapsed=clip((now-prev)/1000,0,1)
+  delta=Math.min(elapsed,.12);prev=now;time+=delta
   poll()
   if(state==='locker')drawLocker()
-  if(state==='run'){
+  if(state==='run'&&cut)playCut(elapsed)
+  else if(state==='run'){
     if(count>0){
       let n=Math.ceil(count)
       count=Math.max(0,count-delta)
@@ -827,6 +959,9 @@ function frame(now){
         if(sessionOver(s))endRide(s)
         for(let e of s.events)event(e)
         s.events.length=0
+        if(!s.done&&rare.try(s.dynamics?.spill,save.bloopers)){
+          beginCut();playCut(0);requestAnimationFrame(frame);return
+        }
       }
     }
     if(state==='run'&&!s.free&&!s.duel&&isBoard(s.c)&&s.tick%9<3){
@@ -856,6 +991,7 @@ function openChallenge(){
   }catch{notify('That run link is incomplete or from a different game version.')}
 }
 show('home')
+if(query.get('reel')==='nutcracker'&&sportOf().id==='skate'&&!location.hash)invite()
 if(query.get('event')==='sailing'&&sportOf().id==='skate'&&!location.hash)dialog('sailing',sailingBoard(save.circuit.sailing,button))
 openChallenge()
 window.addEventListener('hashchange',openChallenge)

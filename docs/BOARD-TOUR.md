@@ -2,6 +2,37 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
+## Milestone 9 · Thumb controls, Auto tricks and The Nutcracker
+
+Open [Ross Plaza](https://1v1.nz/streetline/?course=9), choose **Free ride** and hold the cyan **Auto** button as you approach the first ramp. A straight line gives you a kickflip, a varial kickflip and a grab. Steer left or right to change the style. In [Trestle Bowls](https://1v1.nz/streetline/?course=15), tap Auto on the way up the pool wall for enough air to add a spin. Hold **Rim** on descent to catch the edge.
+
+| On a phone | On the ground | In the air | On a rail |
+| --- | --- | --- | --- |
+| Left thumb | Drag Steer or press the arrows | Steer to choose a trick | Correct the balance meter |
+| Lower left | Hold Manual or Brake | Hold Grab, or Rim over a pool | Brake to get off |
+| Upper right buttons | Turn or hold Boost | Spin or Flip | Boardslide or 5-0 |
+| Yellow button | Jump, Kick at a wall or Brace on a fall | Style, then Jump just before landing | Pop off |
+| Cyan button | Jump or wait for the ramp | Chain moves that fit | Pop into a trick |
+
+Auto also works with **C** or **LB**. It sends regular commands to the existing physics and replay system. A deliberate trick takes over. Auto checks for concrete, grinds and rising transitions, but a rider can still steer into a collision. A tap in the last 0.128 seconds of a flat landing queues the next jump. A hold through multiple ramps never repeats jumps on flat ground.
+
+All original gestures remain available above the buttons. **How to ride** shows the ground and air swipes together. **Pause** offers separate switches for large buttons, gesture tips, skater voices, rare wipeouts, blood and reduced motion.
+
+### The Nutcracker
+
+Play the [standalone blooper](https://1v1.nz/streetline/?reel=nutcracker) or open **How to ride → Watch blooper** from the main menu. The demo uses a missed flip in Ross Plaza and leaves the selected course, wall stamps, medals and ghost alone.
+
+An unbraced fall at 14 m/s (50.4 km/h) or faster has one 4% chance to trigger after impact. The scene can occur once per page session. Both riders flop forward, guard their lap, roll and attempt to sit up. A rip and a shouted line imply the injury. The run, rival and challenge tape stop for the full 60 seconds. **Get up**, Space or A resumes the original fall immediately. The replay also has a skip button.
+
+The 18 new original recordings bring the voice library to 30. Five lines are timed to the scene. Ordinary reactions now cover wall stamps, grinds, big air, combo landings and spills. They share a 32-second cooldown. Skipping or pausing silences the voice. Captions keep the scene readable on mute.
+
+### Release checks
+
+- All 82 board tests passed. The approach checks covered 473 starts, 432 pool approaches, 1,096 ramp approaches and 1,216 rail approaches. All 3,217 landed without a wipeout.
+- The extended motion check covered 275 runs and 2,396,250 ticks. Comparing against [Milestone 8](https://github.com/sqaz2/1v1-nz/commit/25af07023fcff46334b3e70d78fc290f718139fd) matched 80 runs across 599,694 ticks. Streetline still records `ride4.` links and reads all three earlier formats.
+- Chromium tests exercised two thumbs, steering, a braced fall, a forced rare roll, skip, pause, reload, the full minute, Classic 2D, keyboard and simulated gamepad. Physical Android and iPhone playtests remain open.
+- The arcade build and type check passed. The unrelated Bomberman hot takeover assertion at `tests/bomberman-live.mjs:36` also fails on the prior build.
+
 ## Milestone 8 · Wall timing and wipeouts
 
 In [Ross Plaza](https://1v1.nz/streetline/?course=9), choose **Free ride**. As soon as the countdown finishes, swipe sideways on the right half or press R. The wall behind the start is close enough to practise a stamp immediately.

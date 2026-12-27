@@ -90,6 +90,7 @@ export class View{
     this.last=s.t
     // Respond during the countdown too, before the player needs to steer.
     const interval=this.lastFrame===null?0:clock-this.lastFrame
+    if(s.cutaway)dt=clip(interval,0,.085)
     this.lastFrame=clock
     if(this.studio.draw(this,s,clock,suit,trace,dt,less,interval))return
     if(interval>.039)this.slow++

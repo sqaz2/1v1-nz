@@ -90,6 +90,7 @@ function scuff(m,a,b,side,radius,size){
 export function skater(m,rig,s,main,trim,pose){
   const {rest:R,transforms:T,id}=rig,hood=id===15,t=s.t||0
   const {turn,lean,tuck,arc,release,stride,phase,grab,balance,pitch:tilt,falling=0,fall:q}=pose
+  const reel=q?.reel,start=m.n,flat=reel?.weight||0,curl=reel?.curl||0
   const hip=[.035+stride*.081-.138*tilt-.06*balance*(s.balance||0),.106+R[0][1]-.113-.247*tuck-.056*stride+.011*sin(t*5),-.077-.161*tuck+.046*stride]
   const wound=s.dynamics?.blood&&s.dynamics.tracks.at(-1)
   const abrasion=wound?clip((8+wound.time-t)/2)*(.56+.5*wound.strength):0
@@ -97,6 +98,11 @@ export function skater(m,rig,s,main,trim,pose){
     hip[0]=mix(hip[0],-.03,q.drop)
     hip[1]=mix(hip[1],.445,q.drop)-q.load*.238+abs(q.roll)*.061+q.bounce-.11*q.tuck
     hip[2]=mix(hip[2],-.11*q.roll,q.reach)
+  }
+  if(reel){
+    // Roll about the long axis through the pelvis, including accessories.
+    m.push(hip[0],hip[1],hip[2]+reel.shift,0,reel.theta)
+    m.push(-hip[0],-hip[1],-hip[2])
   }
   const delta=(a,b)=>sub(R[b],R[a]),span=(a,b)=>hypot(...delta(a,b))
   const place=(i,rot,p)=>{
@@ -113,8 +119,8 @@ export function skater(m,rig,s,main,trim,pose){
   const spine=f=>{
     const bend=leanFwd*(.55+.45*f)
     if(q){
-      const aim=mix(twist*f,PI/2-q.side*.12,q.reach)
-      const flex=mix(bend,1.29,q.drop)+.29*q.load+q.tuck*.16
+      const aim=mix(twist*f,PI/2-q.side*.12*(1-flat),q.reach)
+      const flex=mix(bend,1.29,q.drop)+.29*q.load+q.tuck*.16+curl*(.21+.29*f)
       return mat(yaw(aim),mat(pitch(flex),yaw(q.roll*(.6+.4*f))))
     }
     return mat(roll(-tilt*.75-lean*.153-.057*stride-(s.rail?.22*(s.balance||0):0)),mat(yaw(twist*f),pitch(bend)))
@@ -125,8 +131,8 @@ export function skater(m,rig,s,main,trim,pose){
     place(i,spine(f),add(hip,vec(spine((.38+f)*.65),delta(0,i))))
   }
   const body=i=>add(hip,vec(spine(.78),delta(0,i)))
-  const neck=body(16),pan=-turn-.115+(q?q.side*.52*q.drop:0)
-  const nod=.156+tuck*.129+(q?.72*q.drop+.14*q.tuck:0)
+  const neck=body(16),pan=mix(-turn-.115+(q?q.side*.52*q.drop:0),PI/2+(q?.side||0)*.3,flat)
+  const nod=mix(.156+tuck*.129+(q?.72*q.drop+.14*q.tuck:0),1.37,flat)+curl*.99
   const look=mat(yaw(pan),pitch(nod))
   place(16,chest,neck)
   const head=add(neck,vec(chest,delta(16,17)))
@@ -150,6 +156,11 @@ export function skater(m,rig,s,main,trim,pose){
       ankle[0]=mix(ankle[0],(trail?-.735:-.598)+kick*.23+.17*q.tuck,q.drop)
       ankle[1]=mix(ankle[1],.142+(trail?.057:.024)*abs(q.roll)+kick*.4,q.drop)
       ankle[2]=mix(ankle[2],-j*(trail?.115:.24)-q.roll*.105,q.drop)
+      if(reel){
+        ankle[0]=mix(ankle[0],-.786+.48*curl+.082*j*reel.kick,flat)
+        ankle[1]=mix(ankle[1],.155-.25*curl+.138*j*reel.kick,flat)
+        ankle[2]=mix(ankle[2],-j*(.102+.05*curl),flat)
+      }
       const reach=sub(ankle,top),len=hypot(...reach)
       const maxReach=span(thigh,shin)+span(shin,foot)-.002
       if(len>maxReach)ankle.splice(0,3,...add(top,mul(reach,maxReach/len)))
@@ -159,6 +170,10 @@ export function skater(m,rig,s,main,trim,pose){
       kneePole[0]=mix(kneePole[0],.22,q.reach)
       kneePole[1]+=q.load*.08-q.drop*.13
       kneePole[2]=mix(1,-j*.75,q.reach)
+      if(reel){
+        kneePole[1]=mix(kneePole[1],-1,reel.guard)
+        kneePole[2]=mix(kneePole[2],-j*.17,reel.guard)
+      }
     }
     const knee=joint(top,ankle,kneePole,span(thigh,shin),span(shin,foot))
     limb(thigh,shin,top,knee);limb(shin,foot,knee,ankle)
@@ -175,6 +190,10 @@ export function skater(m,rig,s,main,trim,pose){
       const plant=[shoulder[0]+.205+.093*q.side*j-.11*q.load,.079+.04*(1-q.drop),
         shoulder[2]-j*(.134+.133*q.load)]
       wrist=add(wrist,mul(sub(plant,wrist),q.reach))
+      if(reel){
+        const lap=[hip[0]-.05+j*.022,hip[1]-.205-.043*curl,-j*.046]
+        wrist=add(wrist,mul(sub(lap,wrist),reel.guard))
+      }
     }
     if(falling)wrist=add(shoulder,[j*.29,-.32,.29*falling])
     if(j<0&&s.flow)wrist=add(wrist,mul(sub([-.168,.234+release,.086],wrist),s.flow.grab))
@@ -182,6 +201,7 @@ export function skater(m,rig,s,main,trim,pose){
     const reach=sub(wrist,shoulder)
     wrist=add(shoulder,mul(unit(reach),Math.min(hypot(...reach),(span(arm,fore)+span(fore,hand))*.995)))
     const pole=q?[mix(j*.64,-.49,q.reach),.04*q.load,mix(-.8,-j*.72,q.reach)]:[j*.64,0,-.8]
+    if(reel){pole[0]+=reel.guard*.46;pole[1]-=reel.guard*.51}
     const elbow=joint(shoulder,wrist,pole,span(arm,fore),span(fore,hand))
     if(abrasion&&j===wound.side)scuff(m,elbow,wrist,j,hood?.062:.047,abrasion)
     limb(arm,fore,shoulder,elbow)
@@ -204,6 +224,15 @@ export function skater(m,rig,s,main,trim,pose){
     m.oval(0,.11,0,.013,.007,.013,trim)
     m.box(0,.012,.131,.068,.014,.008,trim)
     m.pop();m.pop()
+  }
+  if(reel){
+    m.pop();m.pop()
+    // Find the new support point as weight transfers from cheek to arm
+    // to back. Only move this rider, never the loose board or street.
+    let bottom=Infinity
+    for(let i=start*10+1;i<m.n*10;i+=10)bottom=Math.min(bottom,m.v[i])
+    const lift=(m.m[10]+.008-bottom)*flat
+    for(let i=start*10+1;i<m.n*10;i+=10)m.v[i]+=lift
   }
 }
 
