@@ -52,7 +52,7 @@ function follow(points){
 function street(s) {
   const k={}
   if(s.c.map===1&&s.t<1.2)return {manual:true}
-  const line=({1:0,2:3.65,3:4,7:0,8:3.8,9:0})[s.c.map]
+  const line=({1:0,2:3.65,3:4,7:0,8:3.8,9:0,10:0,11:3,12:0})[s.c.map]
   k.dir=aim(s,line,s.z+Math.sign(Math.cos(s.heading))*10)
   if(s.rail){
     if(!s.railStyle)k.trick=true
@@ -71,11 +71,21 @@ test('every goal has an input-only route from spawn',()=>{
   const save={records:{},goals:{}}
   for(const c of tour){
     const drivers=[c.town?street:mountain]
+    if(c.map>=10)drivers.push(s=>{
+      if(s.rail)return {jump:s.railDist-(s.railEntry||0)>4}
+      if(s.air)return {hold:true,trick:!s.turn&&airtime(s)>.5}
+      return {jump:s.tick%130===0}
+    })
+    if(c.map===10)drivers.push(s=>({manual:s.z>-47&&s.z<-36&&!s.rail,jump:!!s.rail&&s.railDist>10}))
+    if(c.map===11){
+      drivers.push(s=>({brake:!s.air&&s.z>71}))
+      drivers.push(s=>({dir:aim(s,3,s.z+Math.sign(Math.cos(s.heading))*10),jump:!!s.rail&&s.railDist-s.railEntry>4,hold:!!s.air,trick:!!s.air&&!s.turn&&airtime(s)>.5}))
+    }
     if(c.map===1)drivers.push(follow([[-26,-76],[0,-75],[0,0],[0,76],[26,76],[0,76],[0,0],[52,0],[52,-38],[52,0],[-52,0],[-52,38]]))
     if(c.map===7)drivers.push(follow([[-30,-70],[-53,-69],[-53,-5],[-53,68],[30,70],[53,70],[53,5],[53,-60],[0,-60],[0,-5]]))
     for(const driver of drivers)bankGoals(save,ride(c,driver))
   }
   const missing=tour.flatMap(c=>completed(save,c).filter(g=>!g.done).map(g=>c.name+' / '+g.label))
   assert.deepEqual(missing,[])
-  assert.equal(goalCount(save),45)
+  assert.equal(goalCount(save),54)
 })

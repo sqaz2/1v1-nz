@@ -7,16 +7,16 @@ typedef struct {float x,y,d,u,v,r,g,b;} Point;
 #define NV 108000
 #define NI 390000
 #define SM 768
-#define NT 14
+#define NT 22
 #define LEVELS 9
 #define NEAR .19f
-#define NOCAST 16
-#define UNLIT 32
-#define METAL 64
-#define GHOST 128
-#define CONTACT 2048
-#define GLASS 512
-#define CUT 1024
+#define NOCAST 32
+#define UNLIT 64
+#define METAL 128
+#define GHOST 256
+#define CONTACT 4096
+#define GLASS 1024
+#define CUT 2048
 static Vertex vertices[NV];
 static Point points[NV];
 static U indices[NI],pixels[PIXELS],textures[NT][349525],*mips[NT][LEVELS];
@@ -98,7 +98,7 @@ static inline void triangle(Point a,Point b,Point c,U mat,int shadow){
  #define GY(k) ((c.k-a.k)*dx-(b.k-a.k)*ex)*inv
  float dz=GX(d),du=GX(u),dv=GX(v),dr=GX(r),dg=GX(g),db=GX(b);
  float az=GY(d),au=GY(u),av=GY(v),ar=GY(r),ag=GY(g),ab=GY(b);
- int id=mat&15,level=0;
+ int id=mat&31,level=0;
  U *tex=id?mips[id][0]:0;
  if(tex&&!shadow){
    // Projected texel density at triangle centre, bounded for very oblique surfaces.

@@ -36,7 +36,7 @@ function controls(s,dir,fast){
   if(c.kind!=='park')return k
   const ready=s.air&&!s.turn&&!s.tricks.length&&s.tick%9===0
   if(c.town){
-    const flat=[1,8,9].includes(c.map)
+    const flat=[1,8,9].includes(c.map)||c.map>=10
     if(s.rail&&flat&&!s.railStyle)k.trick=true
     if(ready&&airtime(s)>.52&&(fast||flat))k.trick=true
     if(s.air&&(!fast||flat))k.hold=true

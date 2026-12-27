@@ -6,7 +6,7 @@ assert.equal(clock(59.998),'1:00.00')
 // Show that a full player run can outscore both versions of each daily
 // opponent, while simply letting the board coast loses both matchups.
 const daily=new Map()
-for(const [gear,n] of [['snow',9],['skate',6]]){
+for(const [gear,n] of [['snow',9],['skate',9]]){
   for(let day=0;day<2*n;day++){
     const rival=dailyRival(gear,day)
     if(!daily.has(rival.id))daily.set(rival.id,[])
@@ -156,4 +156,4 @@ advance(manual)
 assert(manual.score>0&&manual.events.some(e=>e.label==='Manual'))
 for(let j=0;j<65;j++)advance(manual,{manual:true,dir:1})
 assert.equal(manual.crashes,1)
-console.log('All 15 events, 6 air styles, 4 rail styles, manual, transfer, collection and free ride passed.')
+console.log('All 18 events, 6 air styles, 4 rail styles, manual, transfer, collection and free ride passed.')

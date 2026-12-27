@@ -1,3 +1,5 @@
+import {loadRider} from './skinner.mjs'
+import {ART,ASPHALT,WALL,METAL,WEAR,SHUTTER} from './mesh.mjs'
 import {rand} from './tour.mjs'
 import {SNOW,PAVING,GRIT,BRICK,OAK,CLOTH,PINE,NEEDLES,LEAF,SIGN,WINDOWS,BADGE,POSTER} from './mesh.mjs'
 
@@ -111,13 +113,15 @@ function mural(g){
   }
   crest(g)
 }
-export function loadMaterials(api,street,skies){
+export function loadMaterials(api,street,skies,crew=[]){
   function set(id,fn,r=1,g=r,b=r,bias=0){
     new Uint8Array(api.memory.buffer,api.texture_ptr(id),4*size*size).set(paint(fn))
     api.upload(id,r,g,b,bias)
   }
   const files=[[CLOTH,'denim_fabric',1.04,.71,.567,47],[OAK,'oak_wood_planks',.71,.97,1.37,12]]
-  if(street)files.push([PAVING,'concrete_floor',1.12,1.39,1.83,-57],[GRIT,'concrete_floor_02',.95,1.04,1.26,14],[BRICK,'red_brick',.91,1.12,1.38,0])
+  if(street)files.push([ART,"murals",1.0,1.0,1.0,0],[ASPHALT,'asphalt_02',1.5,1.49,1.55,4],[WALL,'concrete_slab_wall_02',1,1.05,1.14,4],
+    [METAL,'rusty_corrugated_iron',1.02,1.24,1.62,19],[WEAR,'concrete_floor_painted',1.45,1.5,1.51,3],
+    [SHUTTER,'painted_metal_shutter',1,1,1,-6],[PAVING,'concrete_floor',1.12,1.39,1.83,-57],[GRIT,'concrete_floor_02',.95,1.04,1.26,14],[BRICK,'red_brick',.91,1.12,1.38,0])
   else files.push([SNOW,'snow_02',.48,.48,.476,49],[GRIT,'concrete_floor_02',1.15,1.23,1.42,-9])
   const tasks=files.map(async([id,filename,...tone])=>{
     const src=await image(filename)
@@ -127,6 +131,7 @@ export function loadMaterials(api,street,skies){
   for(const name of street?['kloofendal_48d_partly_cloudy_puresky','venice_sunset']:['lago_disola']){
     tasks.push(image(name).then(src=>{skies[name]=src}))
   }
+  if(street)for(let i=0;i<2;i++)tasks.push(loadRider(14+i,set).then(skin=>{crew[i]=skin}).catch(()=>{}))
   set(BADGE,crest);set(SIGN,signs)
   if(street){set(LEAF,canopy);set(WINDOWS,windows);set(POSTER,mural)}
   else{set(PINE,g=>pine(g,true));set(NEEDLES,g=>pine(g,false))}

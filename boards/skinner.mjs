@@ -1,0 +1,144 @@
+// Local-space skeletal animation for skateboarding. The rest rig, UVs and four
+// joint influences per vertex come from tools/boards/pack-rider.py.
+import {clip} from './tour.mjs'
+import {CLOTH,CHROME} from './mesh.mjs'
+const {sin,cos,abs,max,sqrt,hypot,PI}=Math
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]]
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]]
+const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k]
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+const unit=a=>mul(a,1/(hypot(...a)||1))
+const vec=(r,p)=>[dot(r[0],p),dot(r[1],p),dot(r[2],p)]
+const mat=(a,b)=>a.map(row=>[0,1,2].map(j=>row[0]*b[0][j]+row[1]*b[1][j]+row[2]*b[2][j]))
+const yaw=a=>[[cos(a),0,sin(a)],[0,1,0],[-sin(a),0,cos(a)]]
+const pitch=a=>[[1,0,0],[0,cos(a),-sin(a)],[0,sin(a),cos(a)]]
+const roll=a=>[[cos(a),-sin(a),0],[sin(a),cos(a),0],[0,0,1]]
+function align(from,to){
+  const a=unit(from),b=unit(to),[x,y,z]=cross(a,b),k=1/max(.00001,1+dot(a,b))
+  return [[1-k*(y*y+z*z),x*y*k-z,x*z*k+y],[x*y*k+z,1-k*(x*x+z*z),y*z*k-x],[x*z*k-y,y*z*k+x,1-k*(x*x+y*y)]]
+}
+// Solve the knee or elbow position from both segment lengths and a bend pole.
+function joint(a,b,pole,r,s){
+  const axis=unit(sub(b,a)),d=max(.001,hypot(...sub(b,a)))
+  const u=(r*r-s*s+d*d)/(2*d)
+  const side=unit(sub(pole,mul(axis,dot(axis,pole))))
+  return add(add(a,mul(axis,u)),mul(side,sqrt(max(.0008,r*r-u*u))))
+}
+export function decodeSkin(buffer,id){
+  const head=new Uint32Array(buffer,0,4),[,n,count,bones]=head
+  if(head[0]!==0x31304b53||bones!==24||n>24000||count%3||buffer.byteLength!==304+22*n+count*2)throw Error('Invalid rider')
+  const rest=Array.from({length:24},(_,j)=>Array.from(new Float32Array(buffer,16+12*j,3)))
+  const data=new DataView(buffer,304),points=new Float32Array(n*8),weights=new Uint8Array(n*8),dye=new Uint8Array(n)
+  for(let i=0;i<n;i++){
+    const o=i*22,j=i*8
+    for(let k=0;k<3;k++){
+      points[j+k]=data.getInt16(o+2*k,true)/16000
+      points[j+3+k]=data.getInt8(o+6+k)/127
+    }
+    dye[i]=data.getUint8(o+9)
+    points[j+6]=data.getUint16(o+10,true)/65535;points[j+7]=data.getUint16(o+12,true)/65535
+    for(let k=0;k<8;k++)weights[j+k]=data.getUint8(o+14+k)
+  }
+  return {id,n,rest,points,weights,dye,indices:new Uint16Array(buffer,304+n*22,count),transforms:new Float32Array(24*12)}
+}
+export async function loadRider(id,upload){
+  const name=id===14?'man':'hoodie',url=ext=>new URL('./crew/'+name+'.'+ext,import.meta.url)
+  const [buffer,img]=await Promise.all([
+    fetch(url('bin')).then(r=>r.arrayBuffer()),
+    new Promise((resolve,reject)=>{
+      const img=new Image()
+      img.onload=()=>resolve(img);img.onerror=reject;img.src=url('webp').href
+    })
+  ])
+  const rig=decodeSkin(buffer,id)
+  upload(id,g=>g.drawImage(img,0,0,512,512))
+  return rig
+}
+
+function deform(m,rig,tone){
+  const {points:p,weights:w,dye,n,transforms:b,indices,id}=rig
+  const base=m.n
+  for(let i=0,j=0;i<n;i++,j+=8){
+    const x=p[j],y=p[j+1],z=p[j+2],nx=p[j+3],ny=p[j+4],nz=p[j+5]
+    let X=0,Y=0,Z=0,A=0,B=0,C=0
+    for(let k=j;k<j+4&&w[k+4];k++){
+      const o=12*w[k],a=w[k+4]/255
+      X+=(x*b[o]+y*b[o+1]+z*b[o+2]+b[o+3])*a
+      Y+=(x*b[o+4]+y*b[o+5]+z*b[o+6]+b[o+7])*a
+      Z+=(x*b[o+8]+y*b[o+9]+z*b[o+10]+b[o+11])*a
+      A+=(nx*b[o]+ny*b[o+1]+nz*b[o+2])*a
+      B+=(nx*b[o+4]+ny*b[o+5]+nz*b[o+6])*a
+      C+=(nx*b[o+8]+ny*b[o+9]+nz*b[o+10])*a
+    }
+    m.vertex(X,Y,Z,A,B,C,p[j+6],p[j+7],dye[i]?tone:0x989594,id)
+  }
+  for(let i=0;i<indices.length;i++)m.i[m.count++]=base+indices[i]
+}
+
+export function skater(m,rig,s,main,trim,pose){
+  const {rest:R,transforms:T,id}=rig,hood=id===15,t=s.t||0
+  const {turn,lean,tuck,arc,release,stride,phase,grab,balance,pitch:tilt}=pose
+  const hip=[.035+stride*.081,.106+R[0][1]-.113-.247*tuck-.056*stride+.011*sin(t*5),-.077-.185*tuck]
+  const delta=(a,b)=>sub(R[b],R[a]),span=(a,b)=>hypot(...delta(a,b))
+  const place=(i,rot,p)=>{
+    const move=sub(p,vec(rot,R[i]))
+    for(let k=0;k<3;k++)T.set([...rot[k],move[k]],i*12+k*4)
+  }
+  function limb(i,j,a,b){
+    const r=align(delta(i,j),sub(b,a));place(i,r,a);return r
+  }
+  const twist=.51+.13*stride-.14*lean
+  const leanFwd=.235+tuck*.51
+  const spine=f=>mat(roll(-tilt*.75-lean*.153-.057*stride),mat(yaw(twist*f),pitch(leanFwd*(.55+.45*f))))
+  const waist=spine(.33),chest=spine(1)
+  place(0,waist,hip)
+  for(let [i,f] of [[9,.53],[10,.79],[11,1]]){
+    place(i,spine(f),add(hip,vec(spine((.38+f)*.65),delta(0,i))))
+  }
+  const body=i=>add(hip,vec(spine(.78),delta(0,i)))
+  const neck=body(16),look=mat(yaw(-turn-.115),pitch(.156+tuck*.129))
+  place(16,chest,neck)
+  const head=add(neck,vec(chest,delta(16,17)))
+  for(let i=17;i<20;i++)place(i,look,add(head,vec(look,delta(17,i))))
+  for(let j of [1,-1]){
+    const thigh=j===1?1:5,shin=thigh+1,foot=thigh+2
+    const push=j<0?stride:0
+    const footDir=yaw(j*.18+push*1.36)
+    const footRot=mat(footDir,pitch(arc*.18-push*.15))
+    const ankle=[j*.232+push*(.16+sin(phase*PI*2)*.57),.109+R[foot][1]+release*(j>0?1:.79)+push*(phase<.64?-.095:.115),-.035+push*.31]
+    const top=add(hip,vec(waist,delta(0,thigh)))
+    const knee=joint(top,ankle,[j*.36+twist*.52,.01,1],span(thigh,shin),span(shin,foot))
+    limb(thigh,shin,top,knee);limb(shin,foot,knee,ankle)
+    place(foot,footRot,ankle);place(foot+1,footRot,add(ankle,vec(footRot,delta(foot,foot+1))))
+    const clav=j>0?12:20,arm=clav+1,fore=arm+1,hand=arm+2
+    place(clav,chest,body(clav))
+    const shoulder=body(arm),spread=balance?.166:s.air?.104:0
+    const offset=vec(yaw(twist),[j*(.273+spread),-.37+spread*1.42-lean*j*.13,.074+j*.156-j*stride*.22+.038*sin(t*4+j)])
+    let wrist=add(shoulder,offset)
+    if(grab&&j<0)wrist=[-.168,.234+release,.086]
+    const reach=sub(wrist,shoulder)
+    wrist=add(shoulder,mul(unit(reach),Math.min(hypot(...reach),(span(arm,fore)+span(fore,hand))*.995)))
+    const elbow=joint(shoulder,wrist,[j*.64,0,-.8],span(arm,fore),span(fore,hand))
+    limb(arm,fore,shoulder,elbow)
+    const rot=limb(fore,hand,elbow,wrist)
+    place(hand,rot,wrist)
+    if(j<0&&!hood){
+      const center=add(wrist,mul(unit(sub(elbow,wrist)),.04))
+      m.rod(center,add(center,mul(unit(sub(elbow,wrist)),.031)),.045,0x161922,CHROME,10)
+    }
+  }
+  // The albedo supplies fabric folds and worn seams. Only the garment mask
+  // receives the selected team colour.
+  const tone=((48+(main>>16)*.81)<<16)|((40+((main>>8)&255)*.8)<<8)|(36+(main&255)*.82)
+  deform(m,rig,tone)
+  if(!hood){
+    m.push(...head,-turn-.115,.156+tuck*.129)
+    m.push(0,.192,.024,0,.055)
+    m.loft([[-.027,.112,.126],[.001,.115,.132],[.064,.105,.121],[.096,.073,.087],[.108,.033,.051],[.114,0,0]],0x192433,CLOTH,22)
+    m.oval(0,-.015,-.123,.111,.011,.102,0x152131,0,19,4)
+    m.oval(0,.11,0,.013,.007,.013,trim)
+    m.box(0,.012,.131,.068,.014,.008,trim)
+    m.pop();m.pop()
+  }
+}

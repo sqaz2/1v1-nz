@@ -1,7 +1,8 @@
 // Interleaved vertices shared with tools/boards/raster.c. Each local frame is
 // a rigid transform. Only the final positions and normals cross into Wasm.
 export const SNOW=1, PAVING=2, GRIT=3, BRICK=4, OAK=5, CLOTH=6, PINE=7, LEAF=8, SIGN=9, WINDOWS=10, BADGE=11, POSTER=12, NEEDLES=13
-export const STATIC=16, EMIT=32, CHROME=64, GHOST=128, GLASS=512, CUT=1024, CONTACT=2048
+export const STATIC=32, EMIT=64, CHROME=128, GHOST=256, GLASS=1024, CUT=2048, CONTACT=4096
+export const ASPHALT=16, WALL=17, METAL=18, WEAR=19, SHUTTER=20, ART=21
 const {cos,sin,hypot,PI,min}=Math
 export const tint=(c,k)=>(min(255,(c>>16)*k)<<16)|(min(255,((c>>8)&255)*k)<<8)|min(255,(c&255)*k)
 export const hex=s=>parseInt(s.slice(1),16)

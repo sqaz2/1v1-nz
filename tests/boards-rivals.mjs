@@ -7,7 +7,7 @@ import {Zones} from '../boards/gestures.mjs'
 import {readProfile, writeProfile} from '../boards/profile.mjs'
 
 test('no-input runs cannot earn goals or medals on any course', () => {
-  assert.equal(tour.length,15)
+  assert.equal(tour.length,18)
   for(const c of tour){
     const s=create(c.id)
     while(!s.done&&s.tick<27000)advance(s)
@@ -94,7 +94,7 @@ test('career tasks persist independently of PB, once, and only for finished solo
   assert.equal(completed(copy,tour[9])[2].done,true)
   assert.equal(requirement(copy,7).open,false)
   for(const c of tour)copy.goals[c.id]=7
-  assert.equal(goalCount(copy),45)
+  assert.equal(goalCount(copy),54)
   assert.equal(requirement(copy,suits.length-1).open,true)
 })
 test('records survive bad selections, bad ghosts and a storage quota',()=>{

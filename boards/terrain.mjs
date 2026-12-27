@@ -1,3 +1,4 @@
+import {groundY} from './lines.mjs'
 import {bank,centre,height,rand,clip,mix} from './tour.mjs'
 import {SNOW,PAVING,GRIT,OAK,PINE,NEEDLES,SIGN,STATIC,EMIT,CHROME,GLASS,CUT,hex,tint} from './mesh.mjs'
 const {PI,sin,cos,abs,floor,ceil,hypot}=Math
@@ -96,7 +97,7 @@ export function features(m,s,visible,t){
   const street=!!s.c.town
   for(let o of s.obs){
     if(o.cleared||!visible(o.x,o.z,Math.max(o.r+3,o.length||20)))continue
-    m.push(o.x,street?0:height(o.z),o.z,o.a||0)
+    m.push(o.x,street?groundY(s.c,o.x,o.z):height(o.z),o.z,o.a||0)
     switch(o.type){
       case 'ramp':ramp(m,o,street);break
       case 'star':star(m,t);break

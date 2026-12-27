@@ -63,7 +63,7 @@ function persist(){
 let msgTimer
 function notify(t){$('notice').textContent=t;clearTimeout(msgTimer);msgTimer=setTimeout(()=>$('notice').textContent='',2700)}
 let view=new View($('slope')),state='home',under='home',s,selected=save.course,kit=save.suit
-view.graphics=save.graphics
+view.graphics=save.graphics;view.studio.rider=save.rider
 view.studio.prepare(tour[selected].gear)
 let time=0,delta=0,lag=0,prev=performance.now(),count=0,feedUntil=0,coachUntil=0,currentPad=null
 let sceneAngle=.46,touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
@@ -86,7 +86,7 @@ function bindSports(){
   $('art').style.backgroundImage='url('+sp.art+'.webp)'
   const title=document.querySelector('h1 img')
   title.src=(sp.id==='snow'?'title':sp.id)+'.svg';title.alt=sp.title
-  for(let el of all('.sports')){
+  for(let el of all('.sports:not(#crew)')){
     if(!el.children.length)el.innerHTML=sports.map((v,j)=>'<button data-do="sport" title="'+v.name+'" data-id="'+j+'">'+icon(v.id)+'<span>'+v.label+'</span></button>').join('')
     for(let button of el.children)button.setAttribute('aria-pressed',sp===sports[Number(button.dataset.id)])
   }
@@ -102,7 +102,7 @@ function bindSports(){
   $('stage').classList.toggle('boardSport',boards)
   document.title=sp.title+' · '+sp.name+' | 1v1.nz'
   all('#home .primary,#courses .primary').forEach(el=>el.childNodes[1].textContent=town?'Score run':'Drop in')
-  $('courses').classList.toggle('nine',sp.id==='snow')
+  $('courses').classList.toggle('nine',group().length===9)
 }
 function selectSport(i){
   const gear=sports[i].id,id=travelMemory[gear]
@@ -142,6 +142,11 @@ function show(page){
 function cardArt(){
   all('.card canvas').forEach(cv=>{
     let g=cv.getContext('2d'),i=+cv.parentElement.dataset.id,c=tour[i],pic=c.town?skyFor(c):panorama(i,true)
+    if(c.town){
+      const still=new Image()
+      still.onload=()=>g.drawImage(still,0,0,cv.width,cv.height)
+      still.src='parks/'+i+'.webp'
+    }
     if(!pic)return
     let w=c.town?890:840,h=c.town?453:450,x=[0,987,515,1141,72,478,84,1021,241,552,122,866,440,17,967][i]??480
     const scale=c.town?1:pic.width/mountain.naturalWidth
@@ -180,6 +185,8 @@ function choose(i){
   $('ghost').innerHTML=icon('ghost')+'Ghost '+(save.ghost?'on':'off')
 }
 function locker(){
+  $('crew').hidden=tour[selected].gear!=='skate'||save.graphics==='classic'
+  for(let b of all('#crew button'))b.setAttribute('aria-pressed',+b.dataset.id===save.rider)
   $('rack').innerHTML=suits.map(([name,color],i)=>'<button class="swatch" data-do="kit" style="--jacket:'+color+'" aria-label="'+name+'" data-id="'+i+'">'+(!requirement(save,i).open?icon('lock'):i===save.suit?icon('check'):'')+'</button>').join('')
   selectKit(kit)
 }
@@ -229,6 +236,11 @@ function guide(){
     ['Air','Swipe sideways on the right to spin, swipe up to flip, or hold to '+hold+'. Finish before touchdown.']
   ]
   if(c.town)rows.push(['Town','Swipe sideways on the right while grounded to turn back. Find five gold stars. Orange marks rails and grey marks ramps.'],['Sessions','Score runs earn medals. Free ride has no timer and saves no results. End it from Pause.'])
+  if(c.map>=10)rows.push(
+    ['Double style','Tap twice during a big jump. Steer to choose a varial kickflip, inward heel or 360 shove-it. On keyboard use X twice.'],
+    ['Lip stall','Swipe down to brake just before you reach the upper edge of a bank. Jump to pop out, or let the board roll back in.']
+  )
+  if(c.map===10)rows.push(['Coping','Hold the lower left beside a turquoise rim to grind it. Use small steering corrections to balance. Jump to leave the rim. On keyboard hold X.'])
   if(c.kind==='park')rows.push(
     ['Rails','Line up a rail or log. Swipe on the right half toward the left for '+railStyles[gear][0]+' or right for '+railStyles[gear][1]+'. Ride 2 m to score or tap to jump off.'],
     ['Bonuses','Link two rails within 3.6 seconds for a transfer. Land all three style moves in one run for 1,000 extra points.']
@@ -327,6 +339,9 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false){
   $('race').classList.toggle('touch',touch)
   setText('shout','3')
   if(s.duel)coach(opponent?'Beat '+resultLabel(opponent):rule(s.c),3)
+  else if(s.c.map===10)coach(touch?'Hold lower left at the pool edge to grind. Tap right to pop out.':'Hold X at the pool edge to grind. Jump to pop out.',4)
+  else if(s.c.map===11)coach(touch?'Swipe down on the right near the top of a wall to stall.':'Brake near the top of a wall to stall.',4)
+  else if(s.c.map===12)coach('Jump up the banks. Look for stars on the high decks.',3)
   else if(touch)coach('',0)
   else if(currentPad)coach('Stick to steer   ·   A to jump   ·   X for style',3.5)
   else coach(s.c.kind==='race'?'A / D to steer   ·   Hold Shift to boost':s.c.kind==='gate'?'Follow the dotted line between the flags.':s.c.town?'Steer with A / D. Hit a ramp and press X.':'Ramps launch you. Space to spin, W to flip.',3.5)
@@ -472,6 +487,7 @@ function doAction(action,i){
     case 'back':back();break
     case 'choose':choose(i);break
     case 'ghost':save.ghost=!save.ghost;choose(selected);break
+    case 'rider':view.studio.rider=save.rider=i;persist();locker();break
     case 'kit':selectKit(i);break
     case 'equip':save.suit=kit;persist();locker();notify(suits[kit][0]+' equipped');break
   }
@@ -511,9 +527,9 @@ function updateHUD(){
     $('chain').querySelector('i').style.transform='scaleX('+clip(s.link/(c.town?2.65:5.7))+')'
   }
   if(hintsActive&&s.t>2.45){$('hints').hidden=true;hintsActive=false}
-  $('balance').hidden=!s.manual
-  if(s.manual){
-    $('balance').querySelector('small').textContent=turnLabels[c.gear]
+  $('balance').hidden=!s.manual&&!s.rail?.curve
+  if(s.manual||s.rail?.curve){
+    $('balance').querySelector('small').textContent=s.rail?.curve?'Pool grind':turnLabels[c.gear]
     const n=$('needle')
     n.setAttribute('cx',90+s.balance*80)
     n.setAttribute('cy',27.5-17.5*s.balance*s.balance)

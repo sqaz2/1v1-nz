@@ -1,3 +1,4 @@
+import {venue,mural} from './venues.mjs'
 import {rand,clip} from './tour.mjs'
 import {PAVING,GRIT,OAK,BRICK,WINDOWS,LEAF,POSTER,STATIC,EMIT,CHROME,GLASS,CUT,hex,tint} from './mesh.mjs'
 import {label} from './terrain.mjs'
@@ -41,7 +42,7 @@ function shop(m,b,side,w,h,night,near){
     const x=(i+.5)*d-w*.5,kind=(shopId+i)%4,paint=[ink,0x922e20,0x246160,0xc89737][kind]
     if(factory&&i%2===0||!factory&&!pier&&kind===3){
       const l=x-d*.41,r=x+d*.41
-      m.quad([l,.26,-.06],[r,.26,-.06],[r,4.21,-.06],[l,4.21,-.06],0x919191,POSTER)
+      mural(m,x,.26,-.06,r-l,3.95,(side+i)%2)
     }else{
       glass(m,x,.61,-.075,d-.72,2.92,night)
       m.box(x,3.86,-.22,d-.18,.96,.41,paint)
@@ -220,6 +221,7 @@ export function obscures(b,x,z,eyeX,eyeZ){
 }
 export function district(m,s,visible,t,eyeX,eyeZ){
   let map=s.c.map,night=map===7,water=night||map===2,roof=map===9
+  if(map>=10)return venue(m,s,visible,t,eyeX,eyeZ)
   paving(m,s,visible,night)
   for(let b of s.blocks){
     if(!visible(b.x,b.z,hypot(b.hw,b.hl)+5))continue

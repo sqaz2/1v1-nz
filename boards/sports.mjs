@@ -32,6 +32,7 @@ export const moves={
   snow:[['Method',.46,350],['Cork 360',.68,570],['Rodeo',.74,640]],
   skate:[['Kickflip',.44,350],['Heelflip',.46,395],['Pop shove-it',.43,315]],
 }
+export const doubles=[['Varial kickflip',.55,610],['Inward heel',.57,670],['360 shove-it',.52,590]]
 export const styleMove=(gear,dir)=>moves[gear][dir<-.28?1:dir>.28?2:0]
 export const turnLabels={snow:'Butter',skate:'Manual'}
 export const slideLabels={snow:'Boardslide',skate:'50-50 grind'}

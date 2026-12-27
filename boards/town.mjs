@@ -1,3 +1,4 @@
+import {rims} from './lines.mjs'
 import {clip,mix,rand,ghostAt,altitude} from './tour.mjs'
 import {bitmap,path} from './scenery.mjs'
 import {surface,lightPass,softShadow,sparks,halo} from './light.mjs'
@@ -21,7 +22,7 @@ function disk(g,x,y,r,col,ry=r){
 const townSky=new Map()
 export function skyFor(c){
   if(townSky.has(c.id))return townSky.get(c.id)
-  const [sky,sun,base,light,brick,paint,leaf]=themes[c.map-1]
+  const [sky,sun,base,light,brick,paint,leaf]=themes[c.map-1]||themes[2]
   let img=bitmap(2048,492),g=img.getContext('2d'),rng=rand(c.seed)
   let grad=g.createLinearGradient(0,0,0,490);grad.addColorStop(0,sky);grad.addColorStop(.68,sun);grad.addColorStop(1,base)
   g.fillStyle=grad;g.fillRect(0,0,2048,492)
@@ -83,7 +84,7 @@ function trees(col){
 const names=['APEX','RED DEER','VINYL','COFFEE','BOARD CO.','ARCADE','MARKET','ALBERTA']
 function facades(c,blocks){
   let list=[],rng=rand(c.seed)
-  const [, ,base,light,brick,paint,leaf]=themes[c.map-1]
+  const [, ,base,light,brick,paint,leaf]=themes[c.map-1]||themes[2]
   for(let side=0;side<4;side++){
     let a=side*PI*.5,depth=(side%2?c.w:c.length/2),span=(side%2?c.length/2:c.w)
     for(let j=0;j<10;j++){
@@ -120,7 +121,7 @@ const loc=(o,s)=>[(s.x-o.x)*o.cos-(s.z-o.z)*o.sin,(s.x-o.x)*o.sin+(s.z-o.z)*o.co
 export class Plaza{
   constructor(s){
     this.blocks=facades(s.c,s.blocks);this.sky=skyFor(s.c)
-    this.colors=themes[s.c.map-1];this.tree=trees(this.colors[6]);this.yaw=0
+    this.colors=themes[s.c.map-1]||themes[2];this.tree=trees(this.colors[6]);this.yaw=0
   }
   draw(view,s,t,suit,trace,dt,less,drawBoarder){
     const {g,W,H}=view,c=s.c
@@ -457,6 +458,14 @@ export function mapInset(g,W,H,s,ghost){
     g.fillStyle='#06172ddd';g.fillRect(-size/2,-size/2,size,size)
     g.strokeStyle='#ebf5ff73';g.lineWidth=1;g.strokeRect(-size/2,-size/2,size,size)
     const mapX=u=>u*size/c.width,mapY=z=>-z*size/c.length
+    if(c.map===10){
+      g.strokeStyle='#62ebfb';g.lineWidth=1.45
+      for(const line of rims){
+        g.beginPath()
+        for(const [x,z] of line.points)g.lineTo(mapX(x),mapY(z))
+        g.closePath();g.stroke()
+      }
+    }
     g.fillStyle='#727f9eab'
     for(let b of s.blocks)g.fillRect(mapX(b.x-b.hw),mapY(b.z+b.hl),mapX(2*b.hw),-mapY(2*b.hl))
     for(let o of s.obs){

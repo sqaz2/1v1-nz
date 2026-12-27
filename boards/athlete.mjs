@@ -1,5 +1,6 @@
 // Two separate board constructions and one articulated human rig. Board local
 // +X is the nose. Feet follow the deck except during released street tricks.
+import {skater} from './skinner.mjs'
 import {clip,suits} from './tour.mjs'
 import {hex,tint,CLOTH,CHROME,GLASS,BADGE,CUT} from './mesh.mjs'
 const {sin,cos,PI,abs}=Math, sides=[-1,1]
@@ -140,7 +141,7 @@ export function athlete(m,s,suit,street,fine=true,pose=0){
   const grab=s.grabbing||(!street&&arc>.25),balance=!!(s.manual||s.rail)
   const tuck=clip((s.air?.58:0)+(grab?.42:0)+(s.boosting?.35:0)+abs(lean)*.27+pose*.45+falling*.7)
   const turn=street?(s.rail?(s.railStyle===1?-.18:-1.57):-1.247):s.rail?(s.railStyle?-1.28:-.28):-1.00
-  const pitch=s.manual?.16:s.railStyle===2?.14:s.railStyle===1&&!street?-.15:0
+  const pitch=s.stall?(s.stallName==='Nose stall'?-.43:s.stallName==='Blunt stall'?.61:0):s.manual?.16:s.railStyle===2?.14:s.railStyle===1&&!street?-.15:0
   const sway=balance?(s.sway||s.balance||0)*.19:0
   const foot=street?.232:.303,level=street?.106:.064
   // One push at drop-in, then a two-beat return stroke while accelerating.
@@ -150,9 +151,16 @@ export function athlete(m,s,suit,street,fine=true,pose=0){
   const release=street?arc*.19:0
   m.push(0,.75-falling*.35,0,(s.spin||0)+(cork||rodeo?style:0),(s.flip||0)+(rodeo?style:arc*.16),falling*1.47-lean*.14-sway)
   m.push(0,-.75,0,turn+lean*(street?.145:.29),street?0:arc*.45,pitch)
-  m.push(0,street?.087:.008,0,street&&s.move==='Pop shove-it'?style:0,street&&s.move!=='Pop shove-it'?style:0)
+  const shove=s.move==='Pop shove-it'||s.move==='360 shove-it'
+  const varial=s.move==='Varial kickflip'||s.move==='Inward heel'
+  m.push(0,street?.087:.008,0,street&&(shove||varial)?style*(s.move==='Pop shove-it'||varial?.5:1):0,street&&!shove?style:0)
   board(m,street,main,trim,(s.z||0)*24,fine)
   m.pop()
+  if(street&&fine&&m.rider){
+    skater(m,m.rider,s,main,trim,{turn,lean,tuck,arc,release,stride,phase,grab,balance,pitch})
+    m.pop();m.pop()
+    return
+  }
   for(let j of sides){
     const push=j<0?stride:0
     const x=j*foot+push*(.16+sin(phase*PI*2)*.61)

@@ -34,7 +34,10 @@ const skate = {
   3:[rail(3),transfer,exit],
   7:[chain(4),variety,stars],
   8:[transfer,switchRail,goal('exits','Land 2 tricks out of grinds',2)],
-  9:[air(6),goal('mix','Land a flip and spin together'),chain(8)]
+  9:[air(6),goal('mix','Land a flip and spin together'),chain(8)],
+  10:[goal('coping','Grind 8 m around a pool',8),goal('doubles','Land a double style'),chain(5)],
+  11:[rail(3),goal('stalls','Hold a stall at the lip'),exit],
+  12:[air(9),goal('doubles','Land 3 double styles',3),chain(8)]
 }
 export function tasks(c) {
   return c.gear==='snow' ? snow[c.id] : c.gear==='skate' ? skate[c.map] : null

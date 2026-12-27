@@ -75,4 +75,4 @@ for(let dx of [-80,80]){
 let r=rig(9)
 r.start(2,290,560);r.move(2,193,564);r.up(2);r.step(44)
 assert(Math.abs(r.s.heading-Math.PI)<.0001)
-console.log('Gesture checks passed on 15 courses at 4 sizes, including overlapping pointers, rail changes, swipes, release and cancellation.')
+console.log('Gesture checks passed on 18 courses at 4 sizes, including overlapping pointers, rail changes, swipes, release and cancellation.')

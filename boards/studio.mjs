@@ -1,4 +1,5 @@
 // Render-only layer. Cameras, effects and quality changes never advance the fixed-tick simulation.
+import {slope,groundY} from './lines.mjs'
 import {height,bank,bend,clip,mix,altitude,ghostAt,rand} from './tour.mjs'
 import {accelerator} from './gpu.mjs'
 import {Mesh,GHOST,STATIC,CONTACT} from './mesh.mjs'
@@ -11,7 +12,7 @@ import {halo,sparks} from './light.mjs'
 
 const {sin,cos,PI,abs,max,min,hypot}=Math
 function sky(g,w,h,yaw,horizon,s,skies,t){
-  const map=s.c.map,night=map===7||s.id===8,dusk=map===3||map===8||map===2||s.id===5||s.id===1||s.id===6
+  const map=s.c.map,night=map===7||s.id===8,dusk=map===3||map===8||map===12||map===2||s.id===5||s.id===1||s.id===6
   const src=map?(dusk||night?skies.venice_sunset:skies.kloofendal_48d_partly_cloudy_puresky):skies.lago_disola
   g.fillStyle=night?'#1d284b':dusk?'#f6cfa8':'#bed7ed'
   g.fillRect(0,0,w,h)
@@ -80,21 +81,27 @@ function grade(g,w,h,s,t,less){
   }
 }
 function rig(m,s,street,p,suit,alt,yaw,detail,touch){
-  const y=street?0:height(p.z)+bank(s.c,p.x,p.z)
+  const y=street?groundY(s.c,p.x,p.z):height(p.z)+bank(s.c,p.x,p.z)
   let incline=street?0:-(height(p.z+1)-height(p.z-1))*.5
   if(!p.air&&!p.rail&&alt>0){
     const back=approach(s,p.x-.27*sin(yaw),p.z-.27*cos(yaw))
     incline-=Math.atan((alt-back)/.27)
   }
-  m.push(p.x,y+alt,p.z,yaw,incline)
+  let roll=0
+  if(s.c.map>=10&&!p.air&&!p.rail){
+    const [pitch,bank]=slope(s.c,p.x,p.z,yaw)
+    incline+=pitch*.74;roll=bank*.74
+  }
+  m.push(p.x,y+alt,p.z,yaw,incline,roll)
   athlete(m,p,suit,street,detail,touch)
   m.pop()
 }
 function contact(m,s,p,yaw){
   if(p.air||p.rail||approach(s,p.x,p.z))return
-  const street=s.c.town,y=street?0:height(p.z)+bank(s.c,p.x,p.z),w=street?.389:.55,d=street?.67:1
+  const street=s.c.town,y=street?groundY(s.c,p.x,p.z):height(p.z)+bank(s.c,p.x,p.z),w=street?.389:.55,d=street?.67:1
   const h=street?.022:.028
-  m.push(p.x,y,p.z,yaw,street?0:-(height(p.z+1)-height(p.z-1))*.5)
+  const [tilt,roll]=s.c.map>=10?slope(s.c,p.x,p.z,yaw):[0,0]
+  m.push(p.x,y,p.z,yaw,street?tilt:-(height(p.z+1)-height(p.z-1))*.5,roll)
   m.push(0,0,0,street?.32:.62)
   m.quad([-w,h,-d],[w,h,-d],[w,h,d],[-w,h,d],0,CONTACT|STATIC)
   m.pop();m.pop()
@@ -107,7 +114,7 @@ function visibleFrom(x,z,sn,cs,aspect,range){
 }
 export class Studio{
   constructor(){
-    this.skies={};this.loaded={};this.ready=false
+    this.crew=[];this.rider=0;this.skies={};this.loaded={};this.ready=false
     this.boot=this.init().catch(e=>this.fail(e))
   }
   async init(){
@@ -128,7 +135,7 @@ export class Studio{
   prepare(gear){
     return this.loaded[gear]??=this.boot.then(async()=>{
       if(!this.ready)return
-      await loadMaterials(this.api,gear==='skate',this.skies)
+      await loadMaterials(this.api,gear==='skate',this.skies,this.crew)
       try{this.gpu?.upload(this.api)}catch{this.gpu=null}
       this[gear]=true
     }).catch(e=>this.fail(e))
@@ -162,7 +169,7 @@ export class Studio{
     if(!this.ready||!this[gear])return false
     try{
       const m=this.mesh
-      m.reset()
+      m.reset();m.rider=this.crew[this.rider]
       m.push(0,0,0,angle);athlete(m,{},kit,gear==='skate');m.pop()
       this.output(g,W,H,1,750000,[min(H*1.91,W*1.85),H*.5,0,.851,-3.85,0,1],[-1,-.86,0,0,0xffffff,100,.31,.6],true)
       return true
@@ -185,21 +192,29 @@ export class Studio{
     }
     const budget=graphics==='speed'?315000:graphics==='detail'?2200000:this.budget
     const fast=budget<410000
-    const night=s.id===8||map===7,dusk=[1,5,6].includes(s.id)||map===2||map===3||map===8
-    const fog=s.id===4?0xc3d5e1:night?0x3a396a:dusk?0xe1adb0:street?0xc0d4e4:0xbecee0
-    const range=s.id===4?67:street?216:243
+    const night=s.id===8||map===7,dusk=[1,5,6].includes(s.id)||map===2||map===3||map===8||map===12
+    const fog=map===11?0x9c8273:s.id===4?0xc3d5e1:night?0x3a396a:dusk?0xe1adb0:street?0xc0d4e4:0xbecee0
+    const range=map===11?173:s.id===4?67:street?216:243
     const aim=street?s.heading:Math.atan(bend(s.c,s.z+12))*.63+s.lean*.09
     this.yaw+=Math.atan2(sin(aim-this.yaw),cos(aim-this.yaw))*(dt?1-Math.exp(-dt*(street?14:7)):1)
-    const sn=sin(this.yaw),cs=cos(this.yaw),ground=street?0:height(s.z)+bank(s.c,s.x,s.z)
+    const sn=sin(this.yaw),cs=cos(this.yaw),ground=street?groundY(s.c,s.x,s.z):height(s.z)+bank(s.c,s.x,s.z)
     const alt=s.air||s.rail?altitude(s):approach(s)
     if(!alt&&this.lastAlt>.01&&this.lastAlt<.6)this.compression=.95
     this.lastAlt=alt;this.compression*=Math.exp(-dt*10)
     this.alt=mix(this.alt,alt,dt?1-Math.exp(-dt*19):1)
     const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+(less?0:s.boosting?.31:0)
-    const f=H*(1.065-.33*close),horizon=H*(.364+.023*close)-this.alt*f/distance*.115
-    const x=s.x-distance*sn,y=ground+1.77+this.alt*.877,z=s.z-distance*cs
+    const x=s.x-distance*sn,z=s.z-distance*cs
+    let lift=0
+    if(map>=10){
+      for(let f of [1,.94,.84,.74,.64,.54,.44,.34,.24]){
+        const behind=groundY(s.c,s.x-sn*distance*f,s.z-cs*distance*f)
+        lift=max(lift,min(4.8,(behind-ground+.12)/f-1.29-this.alt*.84/f))
+      }
+    }
+    const y=ground+1.77+this.alt*.877+lift
+    const f=H*(1.065-.33*close),horizon=H*(.364+.023*close)-(this.alt*(map>=10?.045:.115)+lift)*f/distance
     const visible=visibleFrom(x,z,sn,cs,W/(2*f),range+5)
-    m.reset()
+    m.reset();m.rider=this.crew[this.rider]
     rig(m,s,street,s,suit,alt,street?s.heading:this.yaw,true,this.compression)
     for(const p of s.bots){
       if(!visible(p.x,p.z,1.4)||p.z<s.z-1.75||p.z>s.z+92||p.z<s.z+1.5&&abs(p.x-s.x)<.7)continue
@@ -234,6 +249,17 @@ export class Studio{
         g.globalAlpha=1
         view.spray=view.spray.filter(p=>p.life>0)
       }
+    }
+    if(map===11){
+      g.save();g.globalCompositeOperation='screen'
+      for(let v=-72;v<=72;v+=18)for(let u of [-30,-10,10,30]){
+        const dx=u-x,dz=v-z,depth=sn*dx+cs*dz
+        if(depth<4||depth>76)continue
+        const px=W/2+f*(cs*dx-sn*dz)/depth,py=horizon+(y-12.55)*f/depth
+        if(px< -W*.1||px>1.1*W||py< -H*.15||py>H)continue
+        g.globalAlpha=.6;halo(g,px,py,6*f/depth,'#ffda98')
+      }
+      g.restore()
     }
     if(map===7){
       g.save();g.globalCompositeOperation='screen'

@@ -47,7 +47,7 @@ export function mount(){
       <h2>Locker</h2>
       <div class="equipment">
         <canvas id="model" aria-label="Rotating preview of rider outfit"></canvas>
-        <div><small>Rider kit</small><h3 id="kit"></h3><div id="rack"></div><p id="kitReq"></p></div>
+        <div><div id="crew" class="sports" hidden><button data-do="rider" data-id="0">Mack</button><button data-do="rider" data-id="1">Jules</button></div><small>Rider kit</small><h3 id="kit"></h3><div id="rack"></div><p id="kitReq"></p></div>
       </div>
       <div class="row"><button class="btn subtle" data-do="home">Back</button><button id="equip" class="btn primary" data-do="equip">Equip</button></div>
     </div>

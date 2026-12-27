@@ -2,15 +2,49 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
-## Milestone 1 · Two complete tours
+## Milestone 3 · Concrete Circuit
+
+Start here for the next Streetline build. The current tour has **nine skate parks, nine snow events and 54 solo goals**. The previous six skate parks keep their original inputs and scoring. The three two-minute parks below introduce new terrain and moves. Open a link, choose **Score run** or **Free ride**, then try the line.
+
+| Streetline park | First line | Skill to master |
+| --- | --- | --- |
+| [Trestle Bowls](https://1v1.nz/streetline/?course=15) · 15 | Take the first kicker under the railway. Hold the lower left as you land near the turquoise edge. | Countersteer to centre the balance dot, ride eight metres of coping, then tap the right side to jump out. |
+| [Press Works](https://1v1.nz/streetline/?course=16) · 16 | Aim right of the central ramp for the rail through the press hall. | Brake near the top of a quarter pipe to stall. Steer on entry to change the stall. Jump out or let it roll back in. |
+| [Storm Channel](https://1v1.nz/streetline/?course=17) · 17 | Transfer between the rail bed and the high decks under the bridges. | On a big jump, tap the right side twice in the air. Hold neutral, left or right for a varial kickflip, inward heel or 360 shove-it. |
+
+Keyboard riders hold X for coping, tap X for style, brake with S and pop with Space. The same actions use X, LT and A on a controller. On touch, brake by swiping down and holding on the right. The first ride in Ross Plaza is still available. Select Mack or Jules in the 3D Streetline locker. The choice is stored independently of the kit. The snow rider is unchanged. Classic 2D gives a simplified view and does not show the sculpted banks and bowls accurately. Use either 3D renderer for terrain inspection.
+
+### Source and artwork
+
+- [GodotSkate by Eric Schubert](https://github.com/3deric/godot-skateboarding-game/tree/4fad39ecfb21e79ca4799b90e77ef6c1edfa7928) supplies the bowl mesh and rim paths from `Skategame/Assets/Debug/Bowlpark.glb`. The path-following implementation in `boards/lines.mjs` adapts the signed grind motion in `Skategame/Scripts/Player/Player_States/player_grind.gd` for our fixed tick. Retain the [MIT notice](../boards/GodotSkate-LICENSE.txt) with distributions. The rider, scenery, materials and the other two parks are separate from that import.
+- The CC0 [Man in T-Shirt](https://grab3d.com/models/characters/man-in-t-shirt/) and [Hoodie Teen](https://grab3d.com/models/characters/hoodie-teen/) from Grab3D are packed into local textured rigs of about 16,200 triangles each. The joint solver and skateboard animation in `boards/skinner.mjs` run against the 24-joint rest pose. See [materials and artwork](../boards/materials/README.md) for the surfaces.
+- `boards/venues.mjs` draws the bridges, freight train, lamps, printed walls, trestles and industrial roof. Ground, flight clearance, grinds and map outlines share the terrain or rail data. `boards/tour.mjs` owns landing, trick buffering, stalls and scoring. WebGL and software share texture identifiers through slot 21. Rebuild the Wasm binary with the C code.
+
+The converted files are checked in. To regenerate from the source GLBs, use Python 3 for the bowl, Blender 4.3.2 and ImageMagick’s convert for each rider. Use the named models in the same order as the locker.
+
+```sh
+python3 tools/boards/bowl-import.py /path/to/Skategame/Assets/Debug/Bowlpark.glb boards/bowl-data.mjs
+blender --background --python tools/boards/pack-rider.py -- /path/to/man.glb boards/crew/man
+blender --background --python tools/boards/pack-rider.py -- /path/to/hoodie.glb boards/crew/hoodie
+npm run test:boards
+```
+
+### Next chat · Streetline development priorities
+
+1. Read the current main branch and compare the live game with these notes. Capture the same ride before and after the changes. Use the scale, freedom and replay value of PS2-era skating games as a benchmark. Use Swatter Fly as a reference for detailed materials, recognizable characters and environments. Keep all maps and artwork original or cleared for commercial redistribution.
+2. Build a connected district with distinct spots and multiple lines between them. Give the skater reasons to explore with named gaps, a route checklist, sponsor challenges and persistent rewards. Show the next objective and a quick retry at the relevant spot. Give each block its own landmarks and props.
+3. Refine leg compression, foot placement on catches, landings, wheels, ledge contact, push animation and believable bails. Evaluate the camera while reversing on a wall and dropping past a pool lip. Improve the simplified canvas terrain. Keep readable thumb controls and profile the full run on phones before making frame-rate claims.
+4. Preserve the existing controls, save keys, ghosts, challenge replays and both Frostline routes. Append new events and migrate progress explicitly. Keep all 54 goals achievable from ordinary input. Extend the tests, update this handoff, ship source to GitHub, verify the public build and show gameplay footage.
+
+## Tour basics
 
 | Game | First ride | Next skill | Long-term goal |
 | --- | --- | --- | --- |
 | [Frostline](https://1v1.nz/frostline/) | Boost through Pine Ridge | Carve a clean slalom or land a trick out of a grind | 27 goals and gold across nine mountain events |
-| [Streetline](https://1v1.nz/streetline/) | Learn a kickflip in Ross Plaza | Link transfers in The Foundry, then take the outside stars on Lantern Pier | 18 goals and gold across six parks |
+| [Streetline](https://1v1.nz/streetline/) | Learn a kickflip in Ross Plaza | Link transfers in The Foundry, then take the outside stars on Lantern Pier | 27 goals and gold across nine parks |
 | [Frostline Classic](https://1v1.nz/frostline/classic/) | Resume the original tour | Original sliding controls | Existing six-course campaign |
 
-A scored solo finish saves new goals even if the player missed their personal best. Practice, free ride and duels leave solo records alone. Glacier, Sunburn, Alpenglow and Neon reward sport-specific goals. Headliner takes all 45. The locker shows the requirements before a kit is earned.
+A scored solo finish saves new goals even if the player missed their personal best. Practice, free ride and duels leave solo records alone. Glacier, Sunburn, Alpenglow and Neon reward sport-specific goals. Headliner still takes 45 goals across both sports. The locker shows the requirements before a kit is earned.
 
 **Daily rival** offers one CPU challenge per sport each UTC day. The two riders alternate each tour cycle and use ordinary board inputs. Beat a rider once per sport per day for credit. Five wins in any combination unlock Nightshift. Rematches are unlimited. A run in progress keeps its start challenge through midnight.
 
@@ -24,7 +58,7 @@ A scored solo finish saves new goals even if the player missed their personal be
 
 ## Milestone 2 · Real-time 3D
 
-Both games and the locker now share an articulated rider rig. The three-dimensional course uses the same metres, obstacles and simulation ticks as the saved rides. Changing resolution or switching graphics does not change the inputs, physics or replay format. The existing canvas view is still available.
+Both games and the locker share a real-time animation pipeline. The three-dimensional course uses the same metres, obstacles and simulation ticks as the saved rides. Changing resolution or switching graphics does not change the inputs, physics or replay format. The existing canvas view is still available.
 
 | Graphics choice | Behaviour |
 | --- | --- |

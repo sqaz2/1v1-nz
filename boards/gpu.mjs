@@ -30,7 +30,7 @@ void main(){
   vec2 point=(position.xz-position.y*light-anchor)/44.;
   projected=vec3(.5+point,.5-position.y/96.);
   if(shadow){
-    gl_Position=((flags&144)!=0)?vec4(2.,2.,2.,1.):vec4(projected*2.-1.,1.);
+    gl_Position=((flags&288)!=0)?vec4(2.,2.,2.,1.):vec4(projected*2.-1.,1.);
   }else{
     vec3 ray=position-eye;
     float d=dot(ray.xz,yaw);
@@ -68,12 +68,12 @@ float visibility(){
   return mix(1.,sun,amount*grade.y);
 }
 void main(){
-  int layer=flags&15;
+  int layer=flags&31;
   vec4 sampleColor=vec4(.502,.502,.502,1.);
   if(layer!=0)sampleColor=texture(maps,vec3(tex,float(layer)));
-  if((flags&1024)!=0&&sampleColor.a<.40)discard;
+  if((flags&2048)!=0&&sampleColor.a<.40)discard;
   if(shadow){result=vec4(1.);return;}
-  if((flags&2048)!=0){
+  if((flags&4096)!=0){
     vec2 p=tex*2.-1.;
     float opacity=max(0.,1.-dot(p,p));
     result=vec4(.012,.029,.064,opacity*opacity*.57);
@@ -82,7 +82,7 @@ void main(){
   vec3 c=base*sampleColor.rgb*1.9921875;
   float alpha=1.;
   float distanceToEye=length(world-eye);
-  if((flags&32)==0){
+  if((flags&64)==0){
     vec3 n=normalize(N);
     vec3 sun=normalize(vec3(light.x,1.,light.y));
     vec3 view=normalize(eye-world);
@@ -93,7 +93,7 @@ void main(){
     vec3 curve=vec3(env*(.94+.13*grade.x)+.11*d,env,env*(1.11-.17*grade.x)-.14*d);
     vec3 refl=reflect(-view,n);
     float high=max(dot(refl,sun),0.);
-    if((flags&576)!=0){
+    if((flags&1152)!=0){
       float sky=smoothstep(-.09,.19,refl.y);
       curve*=.65+.56*sky;
       c+=vec3(.82,.94,1.)*(pow(high,30.)*.83*lit+rim*rim*.17+sky*.11);
@@ -106,7 +106,7 @@ void main(){
     c+=vec3(1.,1.,1.16)*(.032+d*.19)*rim*rim*rim;
     c*=mix(vec3(.53,.61,.75),vec3(1.),lit);
   }
-  if((flags&128)!=0){c=vec3(.23,.86,1.);alpha=.47;}
+  if((flags&256)!=0){c=vec3(.23,.86,1.);alpha=.47;}
   float fog=clamp((distanceToEye-5.)/atmosphere.w,0.,1.);
   c=mix(c,atmosphere.rgb,fog*(.57+.43*fog));
   result=vec4(c,alpha);
@@ -138,7 +138,7 @@ export function accelerator(){
   }
   const maps=gl.createTexture(),target=gl.TEXTURE_2D_ARRAY
   gl.bindTexture(target,maps)
-  gl.texStorage3D(target,10,gl.RGBA8,512,512,14)
+  gl.texStorage3D(target,10,gl.RGBA8,512,512,22)
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')
   if(ext)gl.texParameterf(target,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
@@ -163,7 +163,7 @@ export function accelerator(){
     canvas,
     upload(api){
       gl.activeTexture(gl.TEXTURE0)
-      for(let id=1;id<14;id++){
+      for(let id=1;id<22;id++){
         const a=new Uint8Array(api.memory.buffer,api.texture_ptr(id),512*512*4)
         gl.texSubImage3D(target,0,0,0,id,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,a)
       }

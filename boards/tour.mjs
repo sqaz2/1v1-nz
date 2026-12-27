@@ -1,4 +1,5 @@
-import {extension,plaza,blocks,routes,moves,railStyles,styleMove,slideLabels,turnLabels} from './sports.mjs'
+import {closestRim,stepCurve,groundY} from './lines.mjs'
+import {doubles,extension,plaza,blocks,routes,moves,railStyles,styleMove,slideLabels,turnLabels} from './sports.mjs'
 // World-space metres, seconds. Discrete input events are consumed once, at a fixed tick.
 export const step = 1 / 90
 export const clip = (v,a=0,b=1) => Math.max(a,Math.min(b,v))
@@ -106,12 +107,13 @@ export function create(id,free=false){
 }
 const emit=(s,kind,label='',detail='')=>s.events.push({kind,label,detail})
 function bail(s,reason){
-  s.exitTrick=false;s.skills.gateRun=0
+  s.stall=0;s.exitTrick=false;s.skills.gateRun=0
   s.railStyle=0;s.queue=null;s.transfer=false;s.link=0;s.fall=1.02; s.v*=.39;s.dx*=.2;s.air=s.vy=s.combo=s.flip=s.spin=s.hold=s.burst=0
   s.weight=s.sway=s.manual=s.balance=s.style=0;s.move='';s.manualLock=true;s.rail=s.turn=null;s.tricks=[];s.grabbing=false;s.crashes++;s.boosting=false
   emit(s,'crash','Wipeout',reason)
 }
 function launch(s,power){
+  if(s.c.map>=10)s.lastFloor=groundY(s.c,s.x,s.z)
   s.exitTrick=s.departed===s.t&&s.qualifiedRail&&['snow','skate'].includes(s.c.gear)
   s.queue=null;s.transfer=false;s.style=0;s.move='';s.onRamp=power>8;s.lip=s.onRamp?1.27:s.departed===s.t?.68:0;s.flight=power/8;s.vy=power;s.air=.04;s.flip=s.spin=s.hold=0;s.tricks=[];s.turn=null;emit(s,'pop')
 }
@@ -129,8 +131,12 @@ function reward(s,points,name){
 export function airtime(s){return (s.vy+Math.sqrt(s.vy*s.vy+32*s.air))/16}
 function airStep(s,k,dt){
   if(s.queue&&!s.turn){k={...k,...s.queue};s.queue=null}
+  // Accept the second thumb tap during the first style, even before
+  // the normal end-of-trick buffer. Held buttons do not produce tap edges.
+  if(s.c.map>=10&&s.turn?.type==='style'&&k.trick)s.queue={trick:true,dir:k.dir}
   if(!s.turn&&k.trick){
-    let [move,duration,points]=styleMove(s.c.gear,k.dir)
+    const follow=s.c.map>=10&&s.tricks.some(name=>moves.skate.some(([basic])=>name===basic))
+    let [move,duration,points]=follow?doubles[k.dir<-.28?1:k.dir>.28?2:0]:styleMove(s.c.gear,k.dir)
     s.move=move;s.turn={type:'style',move,points,phase:0,duration,sign:k.dir<0?-1:1};emit(s,'rotate')
   }else if(!s.turn&&(k.jump||k.flip)){
     let flip=k.flip
@@ -147,6 +153,13 @@ function airStep(s,k,dt){
   }
   s.grabbing=!!k.hold
   if(s.grabbing)s.hold+=dt
+  // Air is clearance relative to the terrain. Keep the ballistic path in
+  // world space as the deck drops away or a transition rises under the rider.
+  if(s.c.map>=10){
+    const floor=groundY(s.c,s.x,s.z)
+    s.air+=(s.lastFloor??floor)-floor
+    s.lastFloor=floor
+  }
   s.air+=s.vy*dt-8*dt*dt;s.vy-=16*dt
   if(s.air<=0){
     s.air=s.vy=s.spin=s.flip=s.style=0;s.move='';s.queue=null;s.grabbing=false
@@ -157,9 +170,12 @@ function airStep(s,k,dt){
     }
     let spins=s.tricks.filter(t=>t==='spin').length,flips=s.tricks.filter(t=>t==='flip').length,grab=s.hold>.25
     let moves=s.tricks.filter(t=>t!=='spin'&&t!=='flip')
-    let bonus=moves.reduce((a,m,i)=>a+(moves.indexOf(m)===i?1:.65)*[-1,0,1].map(d=>styleMove(s.c.gear,d)).find(row=>row[0]===m)[2],0)
+    let bonus=moves.reduce((a,m,i)=>a+(moves.indexOf(m)===i?1:.65)*[-1,0,1].map(d=>styleMove(s.c.gear,d)).concat(doubles).find(row=>row[0]===m)[2],0)
     const styles=s.unique.size
-    moves.forEach(t=>s.unique.add(t))
+    for(let move of moves){
+      if(doubles.some(([name])=>name===move))s.skills.doubles=(s.skills.doubles||0)+1
+      else s.unique.add(move)
+    }
     const variety=styles<3&&s.unique.size===3
     const held='Grab'
     let points=spins*320+flips*460+(grab?180:0)+(spins&&flips?180:0)+bonus+Math.max(0,new Set(s.tricks).size-1)*120
@@ -185,11 +201,13 @@ function shiftGrind(s,dir){
   emit(s,'rail',railStyles[s.c.gear][s.railStyle-1],'Hold for 2 m')
 }
 function slideOff(s){
+  const coping=s.rail.curve
   let dist=s.railDist-(s.railEntry||0);s.departed=s.t;s.lastRail=s.rail;s.rail=null;s.balance=0
   const shift=s.railStyle&&s.railDist-s.railStyleStart>=2
   s.qualifiedRail=dist>2
   if(s.qualifiedRail){s.skills.grinds++;if(shift)s.skills.switches++}
-  if(dist>2)reward(s,Math.round(dist*34)+(shift?275:0),shift?railStyles[s.c.gear][s.railStyle-1]:slideLabels[s.c.gear])
+  if(coping&&dist>2)s.skills.coping=(s.skills.coping||0)+dist
+  if(dist>2)reward(s,Math.round(dist*(coping?48:34))+(shift?275:0),shift?railStyles[s.c.gear][s.railStyle-1]:coping?'Pool grind':slideLabels[s.c.gear])
   s.railStyle=0
 }
 function advanceBots(s,dt){
@@ -290,8 +308,15 @@ export function advance(s,k={}){
     emit(s,'end')
   }
 }
-const trickNames=['',...new Set(Object.values(moves).flat().map(([name])=>name))]
+const trickNames=['',...new Set(Object.values(moves).flat().concat(doubles).map(([name])=>name))]
 export function altitude(s){
+  if(s.c?.map>=10){
+    if(s.air){
+      const fraction=clip(airtime(s)/s.flight)
+      return Math.max(.001,s.air+(s.lip||0)*fraction)
+    }
+    if(s.rail?.curve)return .082-groundY(s.c,s.x,s.z)
+  }
   return s.air?s.air+(s.lip||0)*clip(airtime(s)/s.flight):s.rail?.68:0
 }
 function recordFrame(s){
@@ -310,7 +335,7 @@ export function ghostAt(trace,t){
 // Landing a manual keeps the chain alive. Drift gradually gets stronger while balancing.
 function balance(s,k,dt,dir){
   if(!k.manual)s.manualLock=false
-  let held=k.manual&&!s.manualLock&&!s.air&&!s.fall&&!s.rail&&!k.jump
+  let held=k.manual&&!s.stall&&!s.manualLock&&!s.air&&!s.fall&&!s.rail&&!k.jump
   if(held){
     if(!s.manual)s.balance=0
     s.manual+=dt
@@ -328,8 +353,46 @@ export function endRide(s){
   s.mark=s.score;s.medal=s.free?0:s.c.goal.filter(n=>s.score>=n).length
   s.done=true;emit(s,'end')
 }
+function findCoping(s,k){
+  if(s.c.map!==10||s.rail||s.fall||s.air||s.stall||s.t-s.departed<.45||s.v<3.2)return
+  const hit=closestRim(s.x,s.z,s.heading,1.32)
+  if(!hit)return
+  if(k.manual&&!k.jump){
+    s.rail=hit.line;s.railEntry=s.railDist=0;s.pathOffset=hit.at;s.railSign=hit.side
+    s.manual=s.balance=s.angleSpeed=s.turnBack=0
+    s.transfer=s.t-s.departed<3.6&&s.lastRail!==s.rail
+    emit(s,'rail','Pool grind','Balance, then jump out')
+  }
+}
+function bankTricks(s,k,oldX,oldZ){
+  if(s.c.map<10||s.fall||s.air||s.rail||s.stall||s.t-s.lastBank<1.25)return
+  const y=groundY(s.c,s.x,s.z),up=y-groundY(s.c,oldX,oldZ)
+  const atLip=s.c.map===10?y>-.97&&y<-.02:s.c.map===11?y>1.16:y>3.65
+  if(!atLip||up<.003||s.v<2.1||!k.brake)return
+  s.stall=.68;s.lastBank=s.t;s.v=0;s.manual=s.balance=s.turnBack=0
+  s.stallName=k.dir<-.24?'Nose stall':k.dir>.24?'Blunt stall':'Axle stall'
+  s.stallHeading=s.heading
+  emit(s,'rail',s.stallName,'Tap jump to pop out')
+}
+function finishTownTick(s){
+  const c=s.c
+  s.topSpeed=Math.max(s.topSpeed,s.v)
+  if(!s.free&&s.tick%9===1)recordFrame(s)
+  if(!s.free&&s.t+1e-6>=c.limit){s.t=c.limit;endRide(s)}
+}
 function rideTown(s,k,dt,dir){
   let {c}=s,oldX=s.x,oldZ=s.z
+  if(s.stall>0){
+    s.stall=Math.max(0,s.stall-dt)
+    if(k.jump||s.stall<=0){
+      s.stall=0;s.heading=s.stallHeading+Math.PI;s.v=c.base*.78
+      s.skills.stalls=(s.skills.stalls||0)+1
+      reward(s,360,s.stallName)
+      if(k.jump){launch(s,9.4);s.lip=.13}
+    }
+    finishTownTick(s);return
+  }
+  findCoping(s,k)
   s.fall=Math.max(0,s.fall-dt);s.burst=Math.max(0,s.burst-dt)
   const boost=k.boost&&s.boost>0&&!s.fall&&!k.brake&&!s.rail&&!s.air
   if(boost)s.boost=Math.max(0,s.boost-18*dt)
@@ -345,7 +408,17 @@ function rideTown(s,k,dt,dir){
   if(s.turnBack>0){
     let f=Math.min(dt,s.turnBack);s.heading+=s.turnDir*f*Math.PI/.42;s.turnBack-=f
   }else if(!s.rail)s.heading+=s.angleSpeed*dt
-  if(s.rail){
+  if(s.rail?.curve){
+    stepCurve(s,dt)
+    s.balance+=dt*dir*1.85
+    if(k.trick)shiftGrind(s,k.railSide||dir)
+    if(Math.abs(s.balance)>1)bail(s,'Countersteer on the coping')
+    else if(k.jump||k.brake){
+      slideOff(s)
+      s.heading+=dir*.69
+      if(k.jump){launch(s,8.1);s.lip=.082}
+    }
+  }else if(s.rail){
     let o=s.rail
     s.railDist+=s.v*dt
     let d=(s.railDist-o.length/2)*s.railSign
@@ -356,7 +429,11 @@ function rideTown(s,k,dt,dir){
     s.x+=Math.sin(s.heading)*s.v*dt;s.z+=Math.cos(s.heading)*s.v*dt
   }
   if(!s.fall){
-    if(!s.air&&k.jump)launch(s,c.gear==='skate'?7.48:7.95)
+    if(!s.air&&k.jump){
+      const lift=c.map>=10?groundY(c,s.x,s.z)-groundY(c,oldX,oldZ):0
+      if(lift>.011){launch(s,Math.min(13.5,8.85+lift*35));s.lip=.02}
+      else launch(s,c.gear==='skate'?7.48:7.95)
+    }
     else if(s.air)airStep(s,k,dt)
   }
   for(let o of s.obs){
@@ -388,6 +465,7 @@ function rideTown(s,k,dt,dir){
       }else if(o.type==='pad'){s.burst=1.4;s.boost=Math.min(100,s.boost+25);emit(s,'power','Surge','+25 boost')}
     }
   }
+  bankTricks(s,k,oldX,oldZ)
   // A glancing approach to a storefront keeps you moving along the bank.
   let bankX=false,bankZ=false
   for(let b of s.blocks){
@@ -408,10 +486,8 @@ function rideTown(s,k,dt,dir){
     s.x=clip(s.x,4-c.w,c.w-4);s.z=clip(s.z,4-c.length/2,c.length/2-4)
     s.turnBack=0;s.rail=null;s.railStyle=0
     if(!s.air&&!s.fall&&s.t-s.lastBank>1.3&&s.v>5&&(wallX||wallZ||bankX&&Math.abs(Math.sin(s.heading))>.48||bankZ&&Math.abs(Math.cos(s.heading))>.48)){
-      launch(s,11.7);s.lastBank=s.t;emit(s,'kicker')
+      launch(s,11.7);if(c.map>=10)s.lip=.05;s.lastBank=s.t;emit(s,'kicker')
     }
   }
-  s.topSpeed=Math.max(s.topSpeed,s.v)
-  if(!s.free&&s.tick%9===1)recordFrame(s)
-  if(!s.free&&s.t+1e-6>=c.limit){s.t=c.limit;endRide(s)}
+  finishTownTick(s)
 }
