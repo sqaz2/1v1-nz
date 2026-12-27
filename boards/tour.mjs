@@ -1,3 +1,4 @@
+import {contacts,solids,canLock,paintWall,transition,bowlAir,redirect} from './contact.mjs'
 import {newMotion,flightTime,arc,movement,moveFree,lineUp,catchRail,grind,followCurve,depart,deflect,finishMotion,groundRamp} from './skating.mjs'
 import {initHeights,portTick,portLanding,portRail} from './heights.mjs'
 import {traffic,initDistrict,landedLine,railLine,streetTick} from './breakwater.mjs'
@@ -119,7 +120,8 @@ export function create(id,free=false,legacy=false){
     score:0,gates:0,passed:0,maxCombo:0,topSpeed:0,landed:0,done:false,events:[],track:[],tick:0,
     trace:[],bots:(c.pace||[]).map((pace,i)=>({pace,x:[-3.4,3.5,0][i],z:[3,2,6][i],v:6,lean:0,air:0,vy:0,
         name:['Rio','Kai','Sol'][i],suit:[3,2,1][i],lane:[-3.4,3.5,0][i]}))}
-  if(c.town&&!legacy)state.flow=newMotion()
+  if(c.town&&legacy!==true)state.flow=newMotion()
+  if(c.town&&!legacy)state.contact=contacts()
   if(c.map===13||c.map===14)initDistrict(state)
   if(c.map===14)initHeights(state)
   return state
@@ -138,7 +140,7 @@ function launch(s,power,kind,height=0){
   if(s.c.map>=10)s.lastFloor=groundY(s.c,s.x,s.z)
   s.exitTrick=s.departed===s.t&&s.qualifiedRail&&['snow','skate'].includes(s.c.gear)
   s.queue=null;s.transfer=false;s.style=0;s.move='';s.onRamp=power>8;s.lip=s.onRamp?1.27:s.departed===s.t?.68:0;s.flight=power/8;s.vy=power;s.air=.04;s.flip=s.spin=s.hold=0;s.tricks=[];s.turn=null
-  if(s.flow)arc(s,kind||'ollie',power,height)
+  if(s.flow)arc(s,kind||'ollie',power,s.contact?Math.max(height,s.flow.guide,s.flow.release):height)
   emit(s,'pop')
 }
 function reward(s,points,name){
@@ -154,6 +156,7 @@ function reward(s,points,name){
 }
 export function airtime(s){return s.flow?flightTime(s):(s.vy+Math.sqrt(s.vy*s.vy+32*s.air))/16}
 function airStep(s,k,dt){
+  const previousHeight=s.air
   const modern=!!s.flow
   // A neutral jump pressed just ahead of contact is an ollie on the
   // landing. A directional swipe is still a deliberate aerial spin.
@@ -165,6 +168,10 @@ function airStep(s,k,dt){
     if(left<=.20||k.trick)s.queue={trick:k.trick,jump:k.jump,flip:k.flip,dir:k.dir,spinSign:k.spinSign}
   }
   if(s.queue&&!s.turn){k={...k,...s.queue};s.queue=null}
+  // A short automatic hop can take one style. Do not turn a follow-up
+  // tap at the wheels-down cue into a half rotation and a forced bail.
+  if(s.contact&&s.flow.autoExit&&s.tricks.length&&airtime(s)<.29)
+    k={...k,trick:false,flip:false,jump:false}
   // Accept the second thumb tap during the first style, even before
   // the normal end-of-trick buffer. Held buttons do not produce tap edges.
   if(!modern&&s.c.map>=10&&s.turn?.type==='style'&&k.trick)s.queue={trick:true,dir:k.dir}
@@ -210,10 +217,28 @@ function airStep(s,k,dt){
       if(o.type!=='rail')continue
       const x=s.x-o.x,z=s.z-o.z,along=x*o.sin+z*o.cos,align=Math.cos(s.heading-o.a)
       if(Math.abs(align)>.69&&Math.abs(along)<o.length/2&&along*Math.sign(align)<=o.length*.26&&
-        Math.abs(x*o.cos-z*o.sin)<=o.r){s.air=0;break}
+        Math.abs(x*o.cos-z*o.sin)<=o.r){
+        if(s.contact){
+          if(previousHeight<.48||s.flow.blocked===o)continue
+          s.flow.onBar=o
+        }
+        s.air=0;break
+      }
     }
   }
+  // Catch a pool rim on the descent using the same lower-left hold as a
+  // rolling grind. Test the height of the deck, not the bottom of the pool.
+  let lip
+  if(s.contact&&s.c.map===10&&s.vy<0&&k.manual&&s.t-s.departed>.45){
+    const clearance=s.air+s.lastFloor
+    if(clearance<=.20&&clearance>=-.24)lip=closestRim(s.x,s.z,s.heading,1.1)
+    if(lip)s.air=0
+  }
   if(s.air<=0){
+    if(s.contact){
+      s.flow.vert=null;s.flow.autoExit=false
+      if(lip)s.flow.approach=Math.max(0,.082-s.lastFloor)
+    }
     s.landingTime=s.t;s.impact=clip(-s.vy/13,.25,1)
     s.air=s.vy=s.spin=s.flip=s.style=0;s.move='';s.queue=null;s.grabbing=false
     if(s.turn){
@@ -247,6 +272,7 @@ function airStep(s,k,dt){
       if(s.port)portLanding(s,spins,flips,grab,moves,exit)
       if(s.lines)landedLine(s,spins,flips,grab,moves,exit)
     }else emit(s,'land')
+    if(lip)findCoping(s,{manual:true},lip)
     if(variety&&s.c.kind==='park'){s.score+=1000;emit(s,'power','All three styles','+1,000 pts')}
   }
 }
@@ -295,6 +321,7 @@ export function advance(s,k={}){
   s.t+=dt;s.tick++
   if(s.flow){
     const f=s.flow
+    if(s.contact)f.onBar=null
     if(!s.air&&f.buffer>0&&!s.fall&&!s.stall){k={...k,jump:true};f.buffer=0}
     f.buffer=Math.max(0,f.buffer-dt)
     if(!s.air&&!s.rail&&(k.trick||k.flip)&&!s.fall){
@@ -436,9 +463,16 @@ export function endRide(s){
   s.mark=s.score;s.medal=s.free?0:s.c.goal.filter(n=>s.score>=n).length
   s.done=true;emit(s,'end')
 }
-function findCoping(s,k){
+function findCoping(s,k,landed){
   if((s.c.map!==10&&!s.lines)||s.rail||s.fall||s.air||s.stall||s.t-s.departed<.45||s.v<3.2)return
-  const hit=s.lines?closestRim(s.x,s.z,s.heading,1.15,[freightRail]):closestRim(s.x,s.z,s.heading,1.32)
+  const hit=landed||(s.lines?closestRim(s.x,s.z,s.heading,1.15,[freightRail]):closestRim(s.x,s.z,s.heading,1.32))
+  if(s.contact&&!landed){
+    if(!s.lines&&groundY(s.c,s.x,s.z)<-1.03)return
+    if(s.lines&&s.flow.blocked===freightRail){
+      if(hit)return
+      s.flow.blocked=null
+    }
+  }
   if(!hit)return
   if((s.lines?Math.abs(hit.alignment)>.75:k.manual)&&!k.jump){
     s.railCorrected=false
@@ -525,6 +559,7 @@ function rideTown(s,k,dt,dir){
       let f=Math.min(dt,s.turnBack);s.heading+=s.turnDir*f*Math.PI/.42;s.turnBack-=f
     }else if(!s.rail)s.heading+=s.angleSpeed*dt
   }
+  if(s.contact)flow.plant=Math.max(0,(flow.plant||0)-dt)
   if(s.rail?.curve){
     stepCurve(s,dt)
     if(flow)followCurve(s,dt)
@@ -540,7 +575,15 @@ function rideTown(s,k,dt,dir){
       slideOff(s)
       if(flow)depart(s,dir,k.jump)
       else s.heading+=dir*.69
-      if(k.jump){launch(s,8.1,'out',flow?.release);s.lip=s.lines?.68:.082}
+      if(s.contact&&k.jump&&!s.lines){
+        // A neutral tap drops into the bowl. Steering towards the deck
+        // transfers out. Path orientation gives the inside on every loop.
+        const face=onCurve(s.lastRail,s.pathOffset).direction
+        const inward=Math.abs(dir)<.2||dir*s.railSign>0
+        const aim=face+(s.railSign<0?Math.PI:0)+s.railSign*(inward?.98:-.82)
+        redirect(s,aim)
+      }
+      if(k.jump&&!s.contact){launch(s,8.1,'out',flow?.release);s.lip=s.lines?.68:.082}
     }
   }else if(s.rail){
     let o=s.rail
@@ -561,13 +604,27 @@ function rideTown(s,k,dt,dir){
       if(flow)depart(s,dir,k.jump)
     }
   }else if(flow){
-    moveFree(s,dt)
+    if(s.contact&&flow.vert)bowlAir(s,dt,dir,k.manual)
+    else moveFree(s,dt)
     lineUp(s,dir,dt)
+    if(s.contact)solids(s,oldX,oldZ,dir)
   }else{
     s.x+=Math.sin(s.heading)*s.v*dt;s.z+=Math.cos(s.heading)*s.v*dt
   }
   if(!s.fall){
-    if(flow&&!s.air&&k.jump&&flow.grace>0){
+    const vert=s.contact&&transition(s,oldX,oldZ,k)
+    if(vert){
+      launch(s,vert,'bank',.035)
+      emit(s,'kicker',k.jump?'High air':'Pool air','Hold balance to catch the rim')
+    }else if(s.contact&&s.departed===s.t&&!k.jump&&!k.brake){
+      // Lift both trucks on reaching an open end even without an input.
+      s.v+=clip((s.c.base-s.v)*.77,0,2.85)
+      launch(s,4.3,'rolloff',flow.release)
+      flow.autoExit=true;flow.grace=.119;s.exitTrick=false
+    }else if(s.contact&&s.air&&flow.autoExit&&flow.grace>0&&k.jump&&!k.spinSign){
+      flow.autoExit=false
+      launch(s,7.56,'out',s.air);s.exitTrick=s.qualifiedRail
+    }else if(flow&&!s.air&&k.jump&&flow.grace>0){
       launch(s,7.56,'out',flow.release)
       s.exitTrick=s.qualifiedRail
     }else if(flow&&!s.air&&k.jump&&flow.approach>.12&&flow.pitch<0&&s.v>3){
@@ -594,7 +651,7 @@ function rideTown(s,k,dt,dir){
     }
     if(s.air||s.rail||s.fall||Math.abs(across)>o.r)continue
     let last=(oldX-o.x)*o.sin+(oldZ-o.z)*o.cos,alignment=Math.cos(s.heading-o.a)
-    if(o.type==='rail'&&Math.abs(along)<o.length/2&&Math.abs(alignment)>.69&&s.t-s.departed>.36&&s.v>4){
+    if(o.type==='rail'&&canLock(s,o,along,last,alignment)&&Math.abs(along)<o.length/2&&Math.abs(alignment)>.69&&s.t-s.departed>.36&&s.v>4){
       s.railSign=Math.sign(alignment)
       s.railDist=o.length/2+along*s.railSign
       if(s.railDist>o.length*.76)continue
@@ -625,22 +682,35 @@ function rideTown(s,k,dt,dir){
   }
   bankTricks(s,k,oldX,oldZ)
   // A glancing approach to a storefront keeps you moving along the bank.
-  let bankX=false,bankZ=false
+  let bankX=false,bankZ=false,block=-1
   for(let b of s.blocks){
     let x=s.x-b.x,z=s.z-b.z
     let px=b.hw+1.45-Math.abs(x),pz=b.hl+1.45-Math.abs(z)
     if(px<=0||pz<=0)continue
-    if(px<pz){s.x+=Math.sign(x)*(px+.21);bankX=x*Math.sin(s.heading)<0}
-    else{s.z+=Math.sign(z)*(pz+.21);bankZ=z*Math.cos(s.heading)<0}
+    const margin=s.contact?.012:.21
+    if(px<pz){s.x+=Math.sign(x)*(px+margin);bankX=x*Math.sin(s.heading)<0}
+    else{s.z+=Math.sign(z)*(pz+margin);bankZ=z*Math.cos(s.heading)<0}
+    if(s.contact&&(bankX||bankZ))block=s.blocks.indexOf(b)
   }
   if(flow)flow.preload=Math.max(0,flow.preload-dt)
 
   let wallX=Math.abs(s.x)>c.w-3,wallZ=Math.abs(s.z)>c.length/2-3
   if(wallX||wallZ||bankX||bankZ){
     if(flow){
+      if(s.contact){
+        const axis=wallX||bankX?'x':'z'
+        s.x=clip(s.x,3.01-c.w,c.w-3.01);s.z=clip(s.z,3.01-c.length/2,c.length/2-3.01)
+        const mark=paintWall(s,block,axis,dir,k)
+        if(mark){
+          if(mark.hop&&!s.air)launch(s,9.65,'bank',.028)
+          if(mark.fresh)reward(s,320,'Call Me Daddy')
+          emit(s,'stamp','Call Me Daddy',mark.fresh?'Wall stamp · '+s.contact.painted.size+' this run':'Wall ride')
+          finishTownTick(s);return
+        }
+      }
       const direct=deflect(s,wallX||bankX,wallZ||bankZ)
       s.x=clip(s.x,3.04-c.w,c.w-3.04);s.z=clip(s.z,3.04-c.length/2,c.length/2-3.04)
-      if(direct&&!s.air&&!s.fall&&s.v>4&&s.t-s.lastBank>1.3&&
+      if(!s.contact&&direct&&!s.air&&!s.fall&&s.v>4&&s.t-s.lastBank>1.3&&
           (c.map===11||c.map===12)&&groundY(c,s.x,s.z)>1.2){
         s.lastBank=s.t;launch(s,10.8,'bank',.02);emit(s,'kicker')
       }

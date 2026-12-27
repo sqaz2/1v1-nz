@@ -74,7 +74,8 @@ export class Gestures {
     if(!p||p.id!==id)return
     this.right=null
     if(cancel||p.action||now-p.now>=210)return
-    if(s.flow&&s.air&&flightTime(s)<.128)this.pending.jump=true
+    if(s.contact&&s.flow.autoExit&&s.flow.grace>0)this.pending.jump=true
+    else if(s.flow&&s.air&&flightTime(s)<.128)this.pending.jump=true
     else if(s.air)this.pending.trick=true
     else if(p.start!=='air'||s.flow&&s.t-s.landingTime<.128)this.pending.jump=true
   }

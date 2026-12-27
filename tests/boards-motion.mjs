@@ -51,9 +51,10 @@ test('momentum outlasts boost and air velocity survives a brake press until touc
   run(s,10,{brake:true})
   assert(s.v<speed-2)
 })
-test('a glancing hit slides and a square impact redirects without a free launch or camera snap',()=>{
+test('ride2 wall contacts keep the previous redirect and camera rules',()=>{
   for(const angleIn of [.36,Math.PI/2]){
-    const s=flat()
+    const s=create(9,true,'ride2.')
+    s.v=s.c.base;s.z=0;s.blocks=[];s.obs=[]
     s.x=s.c.w-3.01;s.heading=angleIn
     let yaw=angleIn
     advance(s)
@@ -141,11 +142,11 @@ test('60, 90, 120 and 144 Hz presentation samples advance evenly without changin
   }
 })
 test('old and current challenges use separate physics, including the return run',()=>{
-  for(const legacy of [true,false]){
+  for(const legacy of [true,'ride2.',false]){
     const s=create(9,false,legacy),t=new Tape(9,legacy)
     while(!s.done)advance(s,t.sample({boost:s.tick%375<96,jump:s.tick%330===26,trick:s.tick%330===35}))
     const text=t.encode()
-    assert(text.startsWith(legacy?'ride1.':'ride2.'))
+    assert(text.startsWith(legacy===true?'ride1.':legacy||'ride3.'))
     assert.deepEqual(replay(text),snapshot(s))
   }
   assert(new Tape(0).encode().startsWith('ride1.'))

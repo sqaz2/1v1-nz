@@ -22,19 +22,28 @@ test('each closed pool rim wraps in either direction and locks to the approach s
   }
 })
 test('a jump over the pool edge follows gravity in world space until contact',()=>{
-  const s=create(15)
-  assert(groundY(s.c,0,-30)<-2)
-  let n=0
-  while(s.tick<380){
-    const y=s.air+groundY(s.c,s.x,s.z),v=s.vy,flying=s.air>0
-    advance(s,{boost:s.z< -59})
-    if(flying&&s.air&&s.z>-41&&s.z<-37){
-      assert(Math.abs(s.air+groundY(s.c,s.x,s.z)-(y+v/90-8/8100))<1e-5)
-      n++
+  for(const rules of ['ride2.',false]){
+    const s=create(15,false,rules)
+    assert(groundY(s.c,0,-30)<-2)
+    let n=0,landed=false
+    while(s.tick<380){
+      const y=s.air+groundY(s.c,s.x,s.z),v=s.vy,flying=s.air>0
+      advance(s,{boost:s.z< -59})
+      if(flying&&s.air&&s.z>-41&&s.z<-37){
+        assert(Math.abs(s.air+groundY(s.c,s.x,s.z)-(y+v/90-8/8100))<1e-5)
+        n++
+      }
+      if(flying&&!s.air){
+        assert(groundY(s.c,s.x,s.z)<-2)
+        assert.equal(s.vy,0)
+        landed=true
+      }
     }
+    assert(n>=12&&landed)
+    // After touching down the next wall now sends the rider back up.
+    if(rules)assert.equal(s.air,0)
+    else assert(s.flow.vert&&s.air>0&&s.events.some(e=>e.label==='Pool air'))
   }
-  assert(n>=12)
-  assert.equal(s.air,0)
 })
 test('two short airborne thumb taps queue a second trick on the new parks',()=>{
   const s=create(17),g=new Gestures()

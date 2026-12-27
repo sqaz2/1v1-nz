@@ -1,3 +1,4 @@
+import {flatPaint} from './paint.mjs'
 import {currentStamp,stamps,crossingGuide,pinRoute} from './heights.mjs'
 import {chaseYaw} from './presentation.mjs'
 import {targetSpot,traffic,bendPoints} from './breakwater.mjs'
@@ -494,6 +495,7 @@ export class Plaza{
         }
       }
     }
+    if(s.contact?.marks.length)flatPaint(g,s,P,less)
     let ghost=ghostAt(trace,s.t)
     if(ghost){
       let [x,y,k,d]=P(ghost.x,ghost.z,ghost.air)

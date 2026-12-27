@@ -37,6 +37,8 @@ function hit(freq,dur,vol,delay=0){
 export function cue(type,s){
   if(!ctx)return
   if(s?.flow){
+    if(type==='stamp'){hit(275,.12,.54);hit(3510,.32,.45,.016);hit(5340,.22,.24,.076);return}
+    if(type==='scrape'){hit(960,.18,.29);hit(2810,.14,.2);return}
     if(type==='pop'){hit(1180,.057,.42);hit(315,.088,.46,.013);return}
     if(type==='rail'){hit(2620,.102,.30);hit(760,.086,.34,.018);return}
     if(type==='land'||type==='trick'&&s.landingTime===s.t){

@@ -84,6 +84,11 @@ export function mount(){
       <div><b>Tap to jump</b><span>Tap in air for a trick</span></div>
     </div>
     <div id="keyboard"></div>
+    <button id="popKey" type="button" hidden>
+      <svg viewBox="0 0 38 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 13V3m-6 6 6-6 6 6M3 20q3 3 7 2l18-4q4-1 6-5"/>
+      </svg><span id="popLabel">Jump</span>
+    </button>
     <div id="zones" hidden><div>Drag to steer<small>Up boosts · Down brakes</small></div><div>Flip</div><div>Grab</div><div>Jump</div></div>
   </section>
   <section id="modal" hidden>

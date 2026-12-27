@@ -2,6 +2,30 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
+## Milestone 7 · Walls, rails and pools
+
+This update changes how the board meets obstacles on all eleven Streetline parks. Each of these lines is playable in **Free ride** or **Drop in**.
+
+| Try it | Controls and outcome |
+| --- | --- |
+| [Ross Plaza](https://1v1.nz/streetline/?course=9) | Swipe sideways on the right just after the start to turn back toward the wall. Hit it at speed to stamp **CALL ME DADDY** and turn into the lane. Steer at impact to choose a side. Shallow approaches slide along the wall. A fresh section earns 320 base points once per run. |
+| [Lantern Pier](https://1v1.nz/streetline/?course=12) | Follow the centre line over the kicker and onto the orange rail. Stay on to pop off the end, or steer and tap Jump to leave early. Jump from the pavement to clear a rail sideways. A low crosswise approach meets the side of a rail, ledge or ramp. Ride up a ramp from the low end. |
+| [Trestle Bowls](https://1v1.nz/streetline/?course=15) | After the first kicker, roll into the pool. Jump as the concrete curves up for high air and a turn back into the bowl. Hold lower left on the approach or descent to catch the turquoise rim. Jump from the grind to drop in. Keep boosting up the wall to cross the lip. |
+
+The touch **Jump** button fires on press, even when a second finger is boosting. It shows **Pop** during grinds and **Style** in the air. Right-side taps and swipes still work. Use Space or A to jump on keyboard or a standard controller. Hold X to catch the rim.
+
+### Contacts and compatibility
+
+- `boards/contact.mjs` checks board clearance at each obstacle face. Ramp panels follow the six render segments. The snake rail uses its actual curve. Pool flights take their vertical speed and turn from the wall and nearest rim. The high-air landing test requires a lock on the correct loop.
+- `boards/paint.mjs` draws the same lettering in WebGL, software 3D and Classic. The last 24 wall positions per park stay on this browser when storage is available. The cosmetic key `1v1.streetline.paint.1.<course>` is separate from the career profile. Loading paint cannot grant points. Duels do not load or store wall art.
+- New skate challenges use `ride3.`. Previous `ride1.` and `ride2.` links use their own physics on both sides of a match and on restart. Frostline retains its existing format. Course IDs, saved goals, records, bindings and kits are unchanged.
+
+### Validation and next work
+
+- Before editing, all 92 published board files matched [3795817](https://github.com/sqaz2/1v1-nz/commit/37958176a364a4673c3b7bda36e358f45cf22019). The old release matched 80 replay comparisons over 599,694 ticks and 74,987 samples.
+- `npm run test:boards` passed 58 tests. These include 578 straight obstacle side approaches and 378 pool cases on three loops. `node tools/boards/check-motion.mjs --extended` passed 275 seeded rides over 2,396,250 ticks. Build and type checks passed. The separate Bomberman hot-takeover test also fails on the parent.
+- Browser checks cover touch, simultaneous boost and jump, wall art after reload, rail exits into tricks, high air, rotation, a virtual gamepad, keyboard and Frostline. Check sustained frame pacing and thumb reach on physical phones next. Keep the current park count while tuning movement.
+
 ## Milestone 6 · Streetline handling
 
 [Ride Lantern Pier](https://1v1.nz/streetline/?course=12). Start straight, let the first kicker lift you and tap the right half in the air. Stay on course for the centre rail. Steer left or right and tap to pop off that side. Try a second run with a little boost, then coast through the same line.

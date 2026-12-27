@@ -1,3 +1,4 @@
+import {lettering} from './paint.mjs'
 import {portSigns} from './quay.mjs'
 import {PORT} from './mesh.mjs'
 import {trafficData} from './harbour.mjs'
@@ -107,15 +108,6 @@ function windows(g){
     line(g,'#d2e6ee22',x+52,8,x+89,498,18)
   }
 }
-function mural(g){
-  const rng=rand(99)
-  g.fillStyle='#12243c';g.fillRect(0,0,512,512)
-  for(let i=0;i<85;i++){
-    let x=512*rng(),y=512*rng()
-    line(g,['#ed4f2a','#f0a62c','#136e92','#0b192c','#eee8d6'][i%5],x,y,x+125,y-121,3+rng()*66)
-  }
-  crest(g)
-}
 export function loadMaterials(api,street,skies,crew=[]){
   function set(id,fn,r=1,g=r,b=r,bias=0){
     new Uint8Array(api.memory.buffer,api.texture_ptr(id),4*size*size).set(paint(fn))
@@ -142,7 +134,7 @@ export function loadMaterials(api,street,skies,crew=[]){
     tasks.push(read('traffic').then(data=>{crew.traffic=trafficData(data)}))
   }
   set(BADGE,crest);set(SIGN,signs)
-  if(street){set(PORT,portSigns);set(LEAF,canopy);set(WINDOWS,windows);set(POSTER,mural)}
+  if(street){set(PORT,portSigns);set(LEAF,canopy);set(WINDOWS,windows);set(POSTER,lettering)}
   else{set(PINE,g=>pine(g,true));set(NEEDLES,g=>pine(g,false))}
   return Promise.all(tasks)
 }

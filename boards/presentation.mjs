@@ -5,7 +5,7 @@ const {sin,cos,atan2}=Math
 const delta=x=>atan2(sin(x),cos(x))
 const position=['x','z','v','lean','weight','sway','balance','manual','fall','vy']
 const rotations=['heading','spin','flip','style','wheel']
-const pose=['guide','release','railHeight','roll','grab','pump','stance','slip','skid','bend','pitch','grindYaw','tuck','wind','nose','kick']
+const pose=['plant','guide','release','railHeight','roll','grab','pump','stance','slip','skid','bend','pitch','grindYaw','tuck','wind','nose','kick']
 export function remember(s,p={}){
   for(const k of position)p[k]=s[k]
   for(const k of rotations)p[k]=s[k]||0
@@ -31,7 +31,9 @@ export function boardYaw(s){
 }
 export function chaseYaw(yaw,s,dt,less){
   const f=s.flow
-  const aim=s.heading+f.grindYaw*.84+(less?0:.05*f.bend)-f.skid*.12
+  const hold=less?0:clip((f.plant-.075)*7)
+  const yawBias=f.grindYaw*.84+hold*((f.impactYaw||0)-f.grindYaw*.84)
+  const aim=s.heading+yawBias+(less?0:.05*f.bend)-f.skid*.12
   if(dt<=0)return yaw
   // Move the camera into a carve. Absorb changes in board direction at
   // contacts and keep a 180 from spinning the view in a single frame.

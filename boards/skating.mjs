@@ -7,7 +7,7 @@ const smooth=t=>{const u=clamp(t);return u*u*(3-2*u)}
 const toward=(x,target,hz,dt)=>target+(x-target)*exp(-hz*dt)
 const wrap=a=>Math.atan2(sin(a),cos(a))
 export function newMotion(){
-  return {gravity:22,skid:0,slip:0,bend:0,wind:0,preload:0,stance:0,offset:0,
+  return {vert:null,autoExit:false,blocked:null,plant:0,plantSide:0,gravity:22,skid:0,slip:0,bend:0,wind:0,preload:0,stance:0,offset:0,
     pitch:0,tuck:0,nose:0,kick:0,release:0,grab:0,guide:0,approach:0,grindYaw:0,roll:0,pump:0,
     rebound:0,held:0,buffer:0,grace:0,railHeight:0,curveX:0,curveZ:0,landingTurn:0}
 }
@@ -46,7 +46,7 @@ export function movement(s,k,dt,dir){
   s.boosting=!!(boost||s.burst)
   if(s.fall)dir=0
   if(s.manual)dir*=.25
-  if(k.reverse&&rolling&&!s.turnBack){
+  if(k.reverse&&rolling&&!s.turnBack&&!f.plant){
     s.turnBack=.38;s.turnDir=dir<0?-1:1;s.angleSpeed=0
     f.rebound=0;f.slip=0
   }
@@ -77,7 +77,7 @@ export function movement(s,k,dt,dir){
   // centre faster than they turn in. At speed a full carve needs more room.
   const fast=clamp((s.v-8)/12)
   const turnRate=s.air?.67:hard?3.74:2.52-.72*fast
-  const target=s.rail?0:dir*turnRate
+  const target=s.rail||f.plant>.17?0:dir*turnRate
   const response=!dir?26:dir*s.angleSpeed<0?29:16.5
   s.angleSpeed=toward(s.angleSpeed,target,response,dt)
   s.lean=toward(s.lean,dir*(s.air?.53:1),13,dt)
@@ -133,7 +133,7 @@ export function lineUp(s,dir,dt){
   if(!s.rail&&!s.air&&!s.fall&&!s.stall&&s.v>4&&s.t-s.departed>.36){
     const span=clamp(s.v*.21,1.35,3.6)
     for(const o of s.obs){
-      if(o.type!=='rail')continue
+      if(o.type!=='rail'||f.blocked===o)continue
       const align=cos(s.heading-o.a)
       if(abs(align)<.74)continue
       const x=s.x-o.x,z=s.z-o.z
@@ -156,8 +156,9 @@ export function catchRail(s,o){
   // Keep the contact point on the board's current side of the rail.
   // Close the remaining gap smoothly over the next few ticks.
   f.offset=(s.x-o.x)*o.cos-(s.z-o.z)*o.sin
-  f.grindYaw=wrap(s.heading-(o.a+(s.railSign<0?PI:0)))
-  s.heading-=f.grindYaw
+  const match=wrap(s.heading-(o.a+(s.railSign<0?PI:0)))
+  f.grindYaw=s.contact?wrap(f.grindYaw+match):match
+  s.heading-=match
   s.angleSpeed=0;s.balance=0;s.turnBack=0;f.slip=0
   f.railHeight=max(f.guide,s.landingTime===s.t?.68:0)
   f.rebound=0

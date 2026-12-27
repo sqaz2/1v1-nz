@@ -112,7 +112,7 @@ export const parkNames=['Trestle Bowls','Press Works','Storm Channel']
 export const newParks=[
   {name:parkNames[0],sport:'Pool circuit',map:10,level:'Medium',limit:120,base:10.25,
    width:124,length:168,goal:[6200,16200,30500],edge:'#ef492b',
-   tip:'Follow the turquoise coping. Hold the lower left as you reach the lip to lock on. Tap jump to drop back in.'},
+   tip:'Jump on the way up for high air. Hold lower left at the turquoise edge to grind. Jump again to drop back in.'},
   {name:parkNames[1],sport:'Indoor vert',map:11,level:'Hard',limit:120,base:11.1,
    width:88,length:152,goal:[8200,18500,34000],edge:'#edb925',
    tip:'Carry speed onto a quarter pipe. Brake near the lip to stall or jump off the transition for extra height.'},

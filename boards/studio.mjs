@@ -1,3 +1,4 @@
+import {sprays} from './paint.mjs'
 // Render-only layer. Cameras, effects and quality changes never advance the fixed-tick simulation.
 import {slope,groundY} from './lines.mjs'
 import {boardYaw,chaseYaw} from './presentation.mjs'
@@ -101,6 +102,11 @@ function rig(m,s,street,p,suit,alt,yaw,detail,touch){
   }else if(street&&p.rail&&detail&&s.lines&&!p.flow){
     const top=p.rail.ledge?.694:.715
     alt=top-(p.rail.ledge?.001:p.railStyle===1?.087:.025)
+  }
+  if(p.flow?.plant>0){
+    const press=sin(p.flow.plant*PI/.32)
+    incline-=.31*press;roll+=p.flow.plantSide*.46*press
+    alt+=.21*press
   }
   m.push(p.x,y+alt,p.z,yaw,incline,roll)
   athlete(m,p,suit,street,detail,touch)
@@ -217,7 +223,8 @@ export class Studio{
     const impact=(s.t-(s.landingTime??-2))/.085
     if(impact>=0&&impact<6)this.compression=max(this.compression,s.impact*impact*Math.exp(1-impact))
     if(!s.air&&!s.rail&&alt>0)this.compression=max(this.compression,clip(alt*.43))
-    const follow=less?0:(s.flow?.wind??(s.boosting?1:0))*(s.flow?.49:.31)+(s.fall?.38:0)+clip(this.alt*.099)*.39
+    const back=s.contact?clip((.62-s.t+s.contact.lastPaint)*4)*1.14:0
+    const follow=less?0:back+(s.flow?.wind??(s.boosting?1:0))*(s.flow?.49:.31)+(s.fall?.38:0)+clip(this.alt*.099)*.39
     if(!s.flow||dt>0)this.pull=mix(this.pull,follow,dt?1-Math.exp(-dt*6):1)
     const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+this.pull
     const x=s.x-distance*sn,z=s.z-distance*cs
@@ -242,6 +249,7 @@ export class Studio{
     features(m,s,visible,t)
     if(street)district(m,s,visible,t,x,z)
     else alpine(m,s,visible,t,fast)
+    if(s.contact)sprays(m,s,visible,x,z,less)
     contact(m,s,s,heading)
     for(let p of s.bots)if(visible(p.x,p.z,1.4))contact(m,s,p,.63*bend(s.c,p.z))
     if(ghost&&visible(ghost.x,ghost.z,1.2)&&hypot(ghost.x-s.x,ghost.z-s.z)>.72){

@@ -247,3 +247,19 @@
   #stage[data-sport=skate] #hubLink::after{font-size:9px;bottom:2%}
   #race.sailing.touch #feed{top:16%;font-size:.82rem}
 }
+/* Extra jump contact for a thumb that is already holding boost. */
+#race #popKey{
+  position:absolute;right:max(5vw,env(safe-area-inset-right));bottom:max(4.2vh,env(safe-area-inset-bottom));
+  width:clamp(58px,16vmin,78px);aspect-ratio:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:1px;touch-action:none;
+  background:#081932d9;color:var(--yellow);border:2px solid #edff81eb;
+  border-radius:50%;box-shadow:0 2px 10px #03152170;
+  font:italic 700 clamp(15px,4.3vmin,20px)/1 Race,sans-serif;text-transform:uppercase
+}
+#race #popKey svg{width:55%;height:37%}
+#race #popKey:active{background:var(--yellow);color:var(--night)}
+@media(orientation:landscape){#race #popKey{bottom:max(8vh,env(safe-area-inset-bottom))}}
+#race.touch:has(#popKey:not([hidden])) #hints{bottom:max(15.5vh,86px)}
+#race.touch:has(#popKey:not([hidden])):has(#hints:not([hidden])) #coach{bottom:28%}
+#race.town #feed.stamp{top:63%}
+@media(orientation:landscape){#race.touch:has(#popKey:not([hidden])) #hints{bottom:9%;right:11%}}

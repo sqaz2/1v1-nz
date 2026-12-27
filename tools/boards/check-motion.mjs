@@ -5,10 +5,13 @@ import {advance,altitude,create,rand,tour} from '../../boards/tour.mjs'
 import {groundY} from '../../boards/lines.mjs'
 import {boardYaw} from '../../boards/presentation.mjs'
 
-const random=rand(18658)
+// Pass --extended to include the four additional contact regression seeds.
+const seeds=process.argv.includes('--extended')?[18658,115,3945,6774,8421]:[18658]
 const height=s=>groundY(s.c,s.x,s.z)+altitude(s)
 let ticks=0,runs=0
-for(const c of tour.filter(c=>c.town)){
+for(const seed of seeds){
+ const random=rand(seed)
+ for(const c of tour.filter(c=>c.town)){
   let travel=0,rise=0,turn=0
   for(let run=1;run<=5;run++){
     const s=create(c.id)
@@ -27,7 +30,7 @@ for(const c of tour.filter(c=>c.town)){
       const angle=boardYaw(s)-yaw
       const dxz=Math.hypot(s.x-x,s.z-z),dy=Math.abs(height(s)-y)
       const da=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))
-      const where=()=>c.name+' run '+run+' tick '+s.tick
+      const where=()=>c.name+' seed '+seed+' run '+run+' tick '+s.tick
       if(!Number.isFinite(dxz+dy+da+s.v)||s.v<0||s.v>23.001)
         assert.fail(where()+' invalid position, angle or speed')
       // Fall recovery may deliberately move the rider back onto the course.
@@ -41,5 +44,6 @@ for(const c of tour.filter(c=>c.town)){
     runs++
   }
   console.log(c.name,'max step',travel.toFixed(3),'m, vertical',rise.toFixed(3),'m, yaw',turn.toFixed(3),'rad')
+ }
 }
 console.log('Passed',runs,'runs over',ticks,'ticks')
