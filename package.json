@@ -5,6 +5,7 @@
     "build": "node scripts/build.mjs && node smackzone/build.mjs && node minigolf/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.cjs tests/*.mjs",
+    "test:boards": "node --test tests/boards-*.mjs",
     "check": "npm run build && npm run typecheck && npm test",
     "dev:multiplayer": "node multiplayer/local-server.mjs --port 8787",
     "deploy:multiplayer": "wrangler deploy --config multiplayer/wrangler.toml",

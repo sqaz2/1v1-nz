@@ -1,0 +1,670 @@
+import {dailyRival,dailyWin,dailyTarget,utcDay} from './daily.mjs'
+import {mount} from './shell.mjs'
+import {bankGoals, completed, goalCount, progress, requirement, tasks} from './career.mjs'
+import {Tape, compare, replay, rule, resultLabel, snapshot, split, isBoard} from './duel.mjs'
+import {key,readProfile,writeProfile} from './profile.mjs'
+import {Gestures,Zones} from './gestures.mjs'
+import {sports,moves,turnLabels,railStyles} from './sports.mjs'
+import {skyFor} from './town.mjs'
+import {tour,endRide,create,suits,advance,step,clock,clip,airtime,value,badges,ordinal} from './tour.mjs'
+import {View} from './render.mjs'
+import {mountain,panorama} from './scenery.mjs'
+import {rider} from './rider.mjs'
+import {audio,cue,play} from './sound.mjs'
+mount()
+const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)]
+const glyphs={
+ daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 11h18m-12 5 2 2 4-4"/>',
+ duel:'<path d="M2 18 8 6l4 8 4-8 6 12H2ZM5 13h5m4 0h5"/>',
+ infinity:'<path d="M12 12C9 7 7.5 6.5 6 6.5a5.5 5.5 0 1 0 0 11c3 0 4.5-3 6-5.5C15 7 16 6.5 18 6.5a5.5 5.5 0 1 1 0 11c-3 0-4.5-3-6-5.5"/>',
+ style:'<path d="m12 2 3.1 6.4 7 .9-5 5 1.2 7-6.3-3.4-6.3 3.4 1.2-7-5-5 7-.9z"/>',
+ help:'<circle cx="12" cy="12" r="9.6"/><path d="M9 9a3 3 0 1 1 4.4 2.6q-1.5.9-1.5 2.4M12 17h.01"/>',
+ sound:'<path d="M3 9h4l5-4v14l-5-4H3zM15.5 9q2.6 3 0 6M18 5.7q6.3 6.3 0 12.6"/>',
+ muted:'<path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/>',
+ full:'<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>',
+ exit:'<path d="M4 8h4V4m8 0v4h4M4 16h4v4m12-4h-4v4"/>',
+ play:'<path d="M6 3.8 20.2 12 6 20.2z" fill="currentColor"/>',
+ map:'<path d="m2.5 5 6-2 7 2 6-2v16l-6 2-7-2-6 2zM8.5 3v16m7-14v16"/>',
+ hanger:'<path d="M9.2 6a2.8 2.8 0 1 1 4.1 2.5q-1.3.6-1.3 2.5L2.8 17a1.2 1.2 0 0 0 .6 2.3h17.2a1.2 1.2 0 0 0 .6-2.3L12 11"/>',
+ medal:'<path d="m9 11-5-9h5l3 5 3-5h5l-5 9"/><circle cx="12" cy="16" r="6"/><circle cx="12" cy="16" r="1.5" fill="currentColor"/>',
+ flag:'<path d="M4 22V3m0 1c6-4 9 4 16 0v10c-7 4-10-4-16-1"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+ check:'<path d="m4 13 5 5L21 6"/>',
+ pause:'<path d="M7.5 5h2v14h-2zm7 0h2v14h-2z" fill="currentColor"/>',
+ x:'<path d="m6 6 12 12M18 6 6 18"/>',
+ bolt:'<path d="M14 2 4 14h7l-1 8 10-12h-7z" fill="currentColor"/>',
+ left:'<path stroke-width="3" d="m15 5-7 7 7 7"/>',
+ right:'<path stroke-width="3" d="m9 5 7 7-7 7"/>',
+ jump:'<path d="M3 20h18M12 16V4m-6 6 6-6 6 6"/>',
+ rotate:'<path d="M4 10a8 8 0 1 1 1 7m-1-7V4m0 6h6"/>',
+ ghost:'<path d="M4 21V10a8 8 0 0 1 16 0v11l-4-3-4 3-4-3zM9 10v1m6-1v1"/>'
+}
+for(let sport of sports)glyphs[sport.id]=sport.icon
+const icon=(k,cls='')=>'<svg aria-hidden="true" class="'+cls+'" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+glyphs[k]+'</svg>'
+all('[data-icon]').forEach(b=>b.innerHTML=icon(b.dataset.icon))
+let storage
+try{storage=window.localStorage}catch{}
+let raw=null
+try{raw=storage?.getItem(key)}catch{}
+let save=readProfile(raw,matchMedia('(prefers-reduced-motion:reduce)').matches)
+const query=new URLSearchParams(location.search)
+const forcedSport=document.documentElement.dataset.sport||query.get('sport')
+if(sports.some(s=>s.id===forcedSport)){
+  save.course=save.lastCourse[forcedSport]??tour.find(c=>c.gear===forcedSport).id
+}
+const entryCourse=Number(query.get('course'))
+if(query.has('course')&&Number.isInteger(entryCourse)&&tour[entryCourse]&&(!forcedSport||tour[entryCourse].gear===forcedSport))save.course=entryCourse
+let storageAlert=''
+function persist(){
+  const status=writeProfile(storage,save)
+  if(status!=='saved'&&status!==storageAlert)notify(status==='session'?'Progress will last for this session only.':'Progress saved. Ghosts need more storage.')
+  storageAlert=status
+}
+let msgTimer
+function notify(t){$('notice').textContent=t;clearTimeout(msgTimer);msgTimer=setTimeout(()=>$('notice').textContent='',2700)}
+let view=new View($('slope')),state='home',under='home',s,selected=save.course,kit=save.suit
+let time=0,delta=0,lag=0,prev=performance.now(),count=0,feedUntil=0,coachUntil=0,currentPad=null
+let sceneAngle=.46,touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
+let pressed=new Set(),edge={},pad={},lastPad={},ghost=null
+const glide=new Gestures(),zones=new Zones()
+let controlsTouch=glide,opponent=null,tape=null,remote=false
+let goalMask=0
+let wasAir=false,wasRail=false,hintsActive=false
+const total=()=>tour.filter(c=>save.records[c.id]?.medal).length
+const sportOf=()=>sports.find(sp=>sp.id===tour[selected].gear)
+const group=()=>tour.filter(c=>c.gear===tour[selected].gear)
+let travelMemory=save.lastCourse||{}
+function bindSports(){
+  const sp=sportOf(),town=tour[selected].town
+  $('stage').dataset.sport=sp.id
+  $('classic').hidden=sp.id!=='snow'||state!=='home'
+  const path=sp.id==='snow'?'/frostline/':'/streetline/'
+  if(location.pathname!==path)history.replaceState(null,'',path)
+  $('art').style.backgroundImage='url('+sp.art+'.webp)'
+  const title=document.querySelector('h1 img')
+  title.src=(sp.id==='snow'?'title':sp.id)+'.svg';title.alt=sp.title
+  for(let el of all('.sports')){
+    if(!el.children.length)el.innerHTML=sports.map((v,j)=>'<button data-do="sport" title="'+v.name+'" data-id="'+j+'">'+icon(v.id)+'<span>'+v.label+'</span></button>').join('')
+    for(let button of el.children)button.setAttribute('aria-pressed',sp===sports[Number(button.dataset.id)])
+  }
+  const boards=isBoard(tour[selected])
+  all('.freeride').forEach(b=>{
+    b.hidden=!town&&!boards
+    if(!b.hidden)b.lastChild.textContent=town?'Free ride':'Practice'
+  })
+  const won=save.daily[sp.id]===utcDay()
+  $('dailyIcon').innerHTML=icon(won?'check':'daily')
+  $('dailyIcon').parentElement.classList.toggle('won',won)
+  $('taskCount').textContent=boards?goalCount(save,sp.id)+' / '+group().length*3+' goals':''
+  $('stage').classList.toggle('boardSport',boards)
+  document.title=sp.title+' · '+sp.name+' | 1v1.nz'
+  all('#home .primary,#courses .primary').forEach(el=>el.childNodes[1].textContent=town?'Score run':'Drop in')
+  $('courses').classList.toggle('nine',sp.id==='snow')
+}
+function selectSport(i){
+  const gear=sports[i].id,id=travelMemory[gear]
+  selected=save.course=tour[id]?.gear===gear?id:tour.findIndex(c=>c.gear===gear)
+  persist();show(state)
+}
+function soundIcon(){
+  $('sound').innerHTML=icon(save.sound?'sound':'muted')
+  $('sound').setAttribute('aria-label',save.sound?'Mute sound':'Enable sound')
+}
+soundIcon()
+if(!document.fullscreenEnabled)$('full').hidden=true
+document.addEventListener('fullscreenchange',()=>{
+  $('full').innerHTML=icon(document.fullscreenElement?'exit':'full')
+  $('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen')
+})
+function reset(){
+  pressed.clear();controlsTouch.reset();edge={}
+  $('hints').hidden=true;hintsActive=false
+}
+function show(page){
+  state=page;reset();document.activeElement?.blur()
+  let run=page==='run'
+  for(let p of ['home','courses','locker'])$(p).hidden=page!==p
+  $('top').hidden=$('art').hidden=run
+  $('slope').hidden=$('race').hidden=!run
+  $('modal').hidden=true
+  for(let e of [$('top'),$('home'),$('courses'),$('locker'),$('race')])e.inert=false
+  if(!run){bindSports();opponent=null;remote=false;tape=null}
+  if(page==='home'){
+    $('trailName').innerHTML=tour[selected].name+'<span class="trailDiscipline"> <em>/</em> '+tour[selected].sport+'</span>'
+    $('total').textContent=total()+' / '+tour.length
+  }
+  if(page==='courses'){cards();$('courses').scrollTop=0}
+  if(page==='locker'){kit=save.suit;sceneAngle=.42;locker();$('locker').scrollTop=0}
+}
+function cardArt(){
+  all('.card canvas').forEach(cv=>{
+    let g=cv.getContext('2d'),i=+cv.parentElement.dataset.id,c=tour[i],pic=c.town?skyFor(c):panorama(i,true)
+    if(!pic)return
+    let w=c.town?890:840,h=c.town?453:450,x=[0,987,515,1141,72,478,84,1021,241,552,122,866,440,17,967][i]??480
+    const scale=c.town?1:pic.width/mountain.naturalWidth
+    g.drawImage(pic,x*scale,(c.town?25:84)*scale,w*scale,h*scale,0,0,cv.width,cv.height)
+  })
+}
+mountain.addEventListener('load',()=>{if(state==='courses')cardArt()})
+function cards(){
+  $('cards').innerHTML=group().map(c=>{
+    let i=c.id
+    let m=save.records[i]?.medal
+    const goals=completed(save,c)
+    const dots=goals.length?'<span class="dots" aria-label="'+goals.filter(g=>g.done).length+' of 3 goals">'+goals.map(g=>'<i class="'+(g.done?'done':'')+'"></i>').join('')+'</span>':''
+    return '<button class="card" data-do="choose" data-id="'+i+'"><canvas width="512" height="260"></canvas><span class="tag">'+c.level+'</span>'+(m?'<span class="win" aria-label="'+badges[m]+'">'+icon('medal','m'+m)+'</span>':'')+'<strong>'+c.name+'</strong><small>'+c.sport+' · '+(c.town?c.limit+'s':c.len+'&nbsp;m')+'</small>'+dots+'</button>'
+  }).join('')
+  $('tourStatus').textContent=total()===tour.length?'Tour complete':total()+' / '+tour.length+' medals'
+  cardArt();choose(selected)
+}
+function choose(i){
+  selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist()
+  let c=tour[i],best=save.records[i]
+  all('.card').forEach((b,j)=>b.setAttribute('aria-pressed',i===Number(b.dataset.id)))
+  $('briefTitle').textContent=c.name+(best?'  /  Best '+(c.kind==='race'?clock(best.time):value(c,best.mark)):'')
+  const touchTips={
+    0:'Race three riders. Hold the right side to boost and ride the lime strips to refill.',
+    2:'Ramps launch you. Swipe across the right side to spin or up to flip. Connect tricks and rails.',
+    5:'Stack rotations on big kickers. Hold the right side in the air to grab. Finish before touchdown.',
+
+  }
+  $('tip').textContent=(touch&&!usingZones(c)&&touchTips[i])||c.tip
+  $('targets').innerHTML=goalList(c)
+  $('goals').innerHTML=c.goal.map((v,j)=>'<span title="'+badges[j+1]+'">'+icon('medal','m'+(j+1))+value(c,v)+'</span>').join('')
+  $('ghost').hidden=!best?.trace
+  $('ghost').classList.toggle('on',save.ghost)
+  $('ghost').setAttribute('aria-pressed',save.ghost)
+  $('ghost').innerHTML=icon('ghost')+'Ghost '+(save.ghost?'on':'off')
+}
+function locker(){
+  $('rack').innerHTML=suits.map(([name,color],i)=>'<button class="swatch" data-do="kit" style="--jacket:'+color+'" aria-label="'+name+'" data-id="'+i+'">'+(!requirement(save,i).open?icon('lock'):i===save.suit?icon('check'):'')+'</button>').join('')
+  selectKit(kit)
+}
+function selectKit(i){
+  kit=i
+  const {open:available,label}=requirement(save,i)
+  all('.swatch').forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+  $('kit').textContent=suits[i][0]
+  $('kitReq').textContent=available?'Drag the rider to rotate.':label
+  $('equip').disabled=!available||i===save.suit
+  $('equip').textContent=!available?'Locked':i===save.suit?'Equipped':'Equip'
+}
+let drag=null
+$('model').onpointerdown=e=>{drag=e.clientX;e.target.setPointerCapture(e.pointerId)}
+$('model').onpointermove=e=>{if(drag!==null){sceneAngle+=(e.clientX-drag)*.018;drag=e.clientX}}
+$('model').onlostpointercapture=()=>drag=null
+function drawLocker(){
+  let cv=$('model'),g=cv.getContext('2d'),w=cv.clientWidth*1.6,h=cv.clientHeight*1.6
+  if(!w||!h)return
+  if(cv.width!==Math.floor(w)||cv.height!==Math.floor(h)){cv.width=w;cv.height=h}
+  let scale=Math.min(w*.43,h*.45)
+  g.clearRect(0,0,w,h);g.fillStyle='#0610208a';g.beginPath()
+  g.ellipse(w/2,h/2+scale*.89,scale*.98,scale*.13,0,0,Math.PI*2);g.fill()
+  if(!save.reduced&&drag===null)sceneAngle+=delta*.43
+  rider(g,w/2,h/2+scale*.87,scale,{gear:tour[selected].gear},kit,time*.42,sceneAngle)
+}
+function dialog(page,html){
+  reset();state=page
+  $('modal').hidden=false;$('box').innerHTML=html;$('box').scrollTop=0
+  for(let e of [$('top'),$('home'),$('courses'),$('locker'),$('race')])e.inert=true
+  $('box').querySelector('.primary')?.focus({preventScroll:true})
+  play(null,false)
+}
+const button=(action,text,on=false)=>'<button class="btn '+(on?'primary':'')+'" data-do="'+action+'">'+text+'</button>'
+const closeBtn='<button class="close" aria-label="Close" data-do="back">'+icon('x')+'</button>'
+function guide(){
+  under=state
+  const c=tour[selected],gear=c.gear,ms=moves[gear],manual=turnLabels[gear]
+  const hold='grab'
+  let rows=[
+    ['Steer','Drag anywhere on the left half. The farther you drag, the sharper the turn. Lift to straighten.'],
+    [manual,'Press and hold the lower left. Make small sideways corrections to centre the dot. Release to score or drag farther to steer.'],
+    ['Jump','Tap the right half. Ramps launch you automatically.'],
+    ['Speed','On the ground, hold on the right or swipe up and hold to boost. Swipe down and hold to brake.'],
+    ['Style','Tap the right half in the air for '+ms[0][0]+'. Steer left for '+ms[1][0]+' or right for '+ms[2][0]+'.'],
+    ['Air','Swipe sideways on the right to spin, swipe up to flip, or hold to '+hold+'. Finish before touchdown.']
+  ]
+  if(c.town)rows.push(['Town','Swipe sideways on the right while grounded to turn back. Find five gold stars. Orange marks rails and grey marks ramps.'],['Sessions','Score runs earn medals. Free ride has no timer and saves no results. End it from Pause.'])
+  if(c.kind==='park')rows.push(
+    ['Rails','Line up a rail or log. Swipe on the right half toward the left for '+railStyles[gear][0]+' or right for '+railStyles[gear][1]+'. Ride 2 m to score or tap to jump off.'],
+    ['Bonuses','Link two rails within 3.6 seconds for a transfer. Land all three style moves in one run for 1,000 extra points.']
+  )
+  rows.push(['Tour','Medals unlock rider kits. Beat your best run by following your ghost.'])
+  const keys=['Keyboard','A / D to steer, S to brake and Shift to boost. Space to jump or spin, W to flip, hold Space to '+hold+'. Tap X for style or hold X to balance.'+(c.town?' R turns you around.':'')]
+  if(usingZones(c)){
+    rows.splice(0,6,['Steer','Drag on the lower left. Up boosts and down brakes.'],['Jump','Tap the bottom right. Slide up to flip or grab. Start steering in the air to spin.'],['Style','Switch off sliding zones below to use the full-screen gesture tricks and balance controls.'])
+  }
+  if(isBoard(c))rows.push(['1v1 duel','Pass the device or copy a challenge link after a run. The blue ghost replays the first rider. '+rule(c)],['Career','Finish solo runs to keep goals and earn special kits. Jump off after grinding 2 m and land a trick for a rail exit bonus.'])
+  if(touch)rows.push(keys)
+  else rows.unshift(keys)
+  if(currentPad)rows.unshift(['Gamepad','Stick to steer, A to jump or spin, B to flip, X for style, Y to turn back, RT to boost, LT to brake.'])
+  dialog('guide',closeBtn+'<small>'+sportOf().name+'</small><h2 id="dialogTitle">How to ride</h2><div class="guide">'+rows.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'+checks()+button('back','Got it',true))
+}
+function checks(){
+  const options=[['music','Music during runs'],['reduced','Reduce motion']]
+  if(tour[selected].gear==='snow')options.push(['zones','Use Frostline sliding touch zones'])
+  return options.map(([k,t])=>'<label class="check"><input data-option="'+k+'" type="checkbox" '+(save[k]?'checked':'')+'>'+t+'</label>').join('')
+}
+document.addEventListener('change',e=>{let k=e.target.dataset.option;if(k){save[k]=e.target.checked;persist()
+  if(k==='zones'){
+    if(state==='guide'){if(under==='pause')setLayout(tour[selected]);state=under;guide()}
+    else if(s)setLayout(s.c)
+  }
+}})
+function usingZones(c){return save.zones&&c.gear==='snow'}
+function setLayout(c){
+  controlsTouch.reset()
+  controlsTouch=usingZones(c)?zones:glide
+  controlsTouch.reset()
+  $('zones').hidden=!usingZones(c)||!touch
+}
+function goalList(c,run=null,fresh=[]){
+  const saved=completed(save,c)
+  if(!saved.length)return ''
+  const current=run?progress(run):[]
+  return '<div class="goalList" aria-label="Career goals">'+saved.map(({done,label},i)=>{
+    const g=current[i]
+    const info=fresh.some(v=>v.i===i)?'New':done?'Done':g?.target>1?g.value+' / '+g.target:''
+    return '<div class="goalLine'+(done?' done':'')+'"><i class="ring">'+(done?icon('check'):'')+'</i>'+label+(info?'<span>'+info+'</span>':'')+'</div>'
+  }).join('')+'</div>'
+}
+function pause(){
+  if(state!=='run')return
+  const practice=s.free?(s.c.town?button('endFree','End free ride'):''):!s.duel&&s.c.town?button('free','Start free ride'):''
+  const goals=s.free||s.duel?'':goalList(s.c,s)
+  dialog('pause','<small>'+s.c.name+' / '+s.c.sport+'</small><h2 id="dialogTitle">Paused</h2>'+button('resume','Resume',true)+practice+button('restart','Restart')+button('guide','How to ride')+button('home','Main menu')+goals+'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+' >Sound</label>'+checks())
+}
+function resume(){
+  audio(save.sound);soundIcon();show('run')
+  if(count<=0)count=.98
+  view.resize()
+}
+function back(){
+  if(state==='run')pause()
+  else if(state==='duelSetup'||state==='handoff')doAction('home')
+  else if(state==='pause')resume()
+  else if(state==='guide'){
+    if(under==='pause'){state='run';pause()}
+    else show(under)
+  }else if(state!=='home')show('home')
+}
+function coach(text,seconds=2.8){
+  $('coach').textContent=text;coachUntil=s.t+seconds
+}
+function start(i=selected,free=false,duel=false,vs=null,fromLink=false){
+  selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist();s=create(i,free)
+  s.duel=duel
+  if(isBoard(s.c))s.free=free
+  opponent=vs;remote=fromLink
+  tape=isBoard(s.c)&&!s.free?new Tape(i):null
+  ghost=opponent?.trace||(!duel&&!s.free&&save.ghost?save.records[i]?.trace:null)
+  setLayout(s.c)
+  goalMask=save.goals?.[s.id]||0
+  $('split').hidden=!duel
+  $('race').classList.toggle('duel',duel)
+  audio(save.sound);show('run')
+  view.resize();view.course(s);count=2.35;lag=0;feedUntil=0;wasAir=null
+  $('course').textContent=s.c.name
+  $('race').classList.toggle('town',!!s.c.town)
+  hintsActive=touch&&!currentPad&&!usingZones(s.c)
+  $('hints').hidden=!hintsActive
+  $('slope').setAttribute('aria-label',sportOf().name+' at '+s.c.name)
+  $('balance').hidden=$('chain').hidden=true
+  $('discipline').textContent={gate:'Gates',race:'Place',park:'Score'}[s.c.kind]
+  $('feed').hidden=true;$('air').hidden=true
+  $('race').classList.toggle('touch',touch)
+  setText('shout','3')
+  if(s.duel)coach(opponent?'Beat '+resultLabel(opponent):rule(s.c),3)
+  else if(touch)coach('',0)
+  else if(currentPad)coach('Stick to steer   ·   A to jump   ·   X for style',3.5)
+  else coach(s.c.kind==='race'?'A / D to steer   ·   Hold Shift to boost':s.c.kind==='gate'?'Follow the dotted line between the flags.':s.c.town?'Steer with A / D. Hit a ramp and press X.':'Ramps launch you. Space to spin, W to flip.',3.5)
+  updateHUD();view.draw(s,time,save.suit,null,save.reduced);cue('tick')
+}
+function results(){
+  let best=save.records[selected],c=s.c,m=s.medal
+  if(s.duel){duelResult();return}
+  if(s.free&&!s.c.town){
+    dialog('result','<small>'+c.name+'</small><h2 id="dialogTitle">Practice complete</h2><p>'+clock(s.t)+' · '+value(c,s.mark)+'. Practice does not change your records.</p>'+button('start','Ride for medals',true)+button('free','Practice again')+button('courses','Courses'))
+    return
+  }
+  if(s.free){
+    const facts='<div class="results"><div><small>Time</small><b>'+clock(s.t)+'</b></div><div><small>Score</small><b>'+value(c,s.score)+'</b></div><div><small>Stars</small><b>'+s.stars+' / 5</b></div></div>'
+    dialog('result','<small>'+c.name+'</small><h2 id="dialogTitle">Free ride</h2>'+facts+'<p>Practice session complete. Score runs earn medals.</p>'+button('start','Score run',true)+button('free','Free ride again')+button('home','Main menu'))
+    return
+  }
+  const record=!best||(c.kind==='race'?(s.place<best.mark||(s.place===best.mark&&s.t<best.time)):
+    (s.mark>best.mark||(s.mark===best.mark&&s.t<best.time)))
+  let oldTotal=total()
+  const before=suits.map((_,i)=>requirement(save,i).open)
+  const fresh=bankGoals(save,s)
+  if(record){
+    save.records[selected]={medal:m,time:s.t,mark:s.mark,trace:s.trace}
+  }
+  if(record||fresh.length)persist()
+  const rewards=suits.filter((_,i)=>!before[i]&&requirement(save,i).open).map(row=>row[0])
+  let next=group()[group().findIndex(x=>x.id===selected)+1]?.id,complete=total()===tour.length
+  let title=m?(oldTotal<tour.length&&complete?'Tour complete':badges[m]+' medal'):'Run complete'
+  let hint=!m?'For bronze, '+(c.kind==='race'?'finish in the top three.':c.kind==='park'?'land '+value(c,c.goal[0])+'.':'clear '+c.goal[0]+' gates.'):
+    ''
+  if(rewards.length)hint+=' '+rewards.join(' + ')+' kit unlocked.'
+  let stats=[['Time',clock(s.t)],[{race:'Place',gate:'Gates',park:'Score'}[c.kind],value(c,s.mark)],[c.kind==='park'?'Best chain':'Wipeouts',c.kind==='park'?'×'+(s.maxCombo?1+.25*(s.maxCombo-1):0):s.crashes]]
+  let lead='<small>'+c.name+' / '+c.sport+'</small><h2 class="m'+m+'" id="dialogTitle">'+(m?icon('medal'):'')+title+'</h2>'
+  let facts='<div class="results">'+stats.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'
+  let message='<p>'+(record?'Personal best. ':'')+hint+' '+(m?'Medals on '+total()+' of '+tour.length+' courses.':'')+'</p>'
+  let honours='<div class="honours" aria-label="Tour medals">'+group().map(course=>{
+    let i=course.id,rank=save.records[i]?.medal||0
+    return '<span class="m'+rank+(i===selected?' current':'')+'" title="'+course.name+'">'+icon(rank?'medal':'flag')+'</span>'
+  }).join('')+'</div>'
+  dialog('result',lead+honours+facts+message+goalList(c,s,fresh)+(m&&tour[next]?.gear===s.c.gear?button('next','Next · '+tour[next].name,true)+button('start','Ride again'):button('start','Ride again',true))+(tape?button('challenge','Challenge a friend'):'')+button('courses','Course select')+button('home','Main menu'))
+}
+function dailySetup(){
+  const rival=dailyRival(sportOf().id),c=tour[rival.id]
+  opponent=rival
+  const won=save.daily[c.gear]>=rival.day
+  const reward=save.daily.wins>=dailyTarget?'Nightshift unlocked':save.daily.wins+' / '+dailyTarget+' wins for the Nightshift kit'
+  dialog('handoff',closeBtn+'<small>'+c.name+' / '+c.sport+'</small><h2 id="dialogTitle">Daily rival</h2>'+
+    '<div class="targetTime"><small>'+rival.name+' · CPU</small><b>'+resultLabel(rival)+'</b></div>'+
+    '<p>'+rule(c)+' '+(won?'You’ve beaten this rider today.':'Beat the blue ghost to earn a win.')+'</p>'+
+    '<p class="dailyReward">'+reward+'</p>'+button('takeDaily',won?'Race again':'Take the challenge',true)+
+    button('home','Main menu')+'<p class="linkNote">One win per sport each day. New rivals at 00:00 UTC.</p>')
+}
+function duelSetup(){
+  const c=tour[selected]
+  const shift=(action,title,glyph)=>'<button data-do="'+action+'" aria-label="'+title+'">'+icon(glyph)+'</button>'
+  const picker='<div class="matchCourse">'+shift('prevCourse','Previous course','left')+'<div><h3>'+c.name+'</h3><small>'+c.sport+'</small></div>'+shift('nextCourse','Next course','right')+'</div>'
+  dialog('duelSetup',closeBtn+'<small>'+sportOf().title+'</small><h2 id="dialogTitle">'+icon('duel','duelIcon')+'1v1 duel</h2>'+picker+
+    '<p>'+rule(c)+'</p><p>Set a run, then pass the device or copy a link. The second rider can chase your ghost. Duel runs leave solo records alone.</p>'+
+    button('first','Rider 1 · Start',true)+button('home','Back'))
+}
+function shareButton(){
+  if(!tape||!tape.encode())return ''
+  return '<button class="btn copy" data-do="copy">'+icon('ghost')+'Copy challenge link</button>'+
+    '<input id="shareLink" aria-label="Challenge URL" readonly hidden>'
+}
+async function copyLink(){
+  const log=tape?.encode()
+  if(!log)return
+  const link=new URL(location.pathname,location.origin)
+  link.pathname=s.c.gear==='snow'?'/frostline/':'/streetline/'
+  link.hash=log
+  const field=$('shareLink')
+  try {
+    await navigator.clipboard.writeText(link.href)
+    notify('Run copied. Send the link to a rival.')
+  } catch {
+    if(!field?.isConnected)return
+    field.hidden=false;field.value=link.href;field.focus();field.select()
+    notify('Select and copy the full link below.')
+  }
+}
+function handoff(first,fromLink=false){
+  opponent=first
+  remote=fromLink
+  const c=tour[first.id]
+  const title=fromLink?'Beat this run':'Pass it over'
+  const sub=fromLink?'A friend’s ghost':'Rider 1'
+  dialog('handoff','<small>'+c.name+' / '+c.sport+'</small><h2 id="dialogTitle">'+title+'</h2>'+
+    '<div class="targetTime"><small>'+sub+'</small><b>'+resultLabel(first)+'</b></div>'+
+    '<p>'+rule(c)+' Follow the blue ghost or find your own line.</p>'+
+    button('second',fromLink?'Take the challenge':'Rider 2 · Start',true)+(fromLink?'':shareButton())+button('home','Main menu'))
+}
+function duelResult(){
+  const run=snapshot(s)
+  if(!opponent){handoff(run);return}
+  const win=compare(run,opponent)
+  const daily=opponent.day!==undefined
+  const earned=daily&&dailyWin(save,run,opponent)
+  if(earned)persist()
+  const reward=!daily?'':earned&&save.daily.wins===dailyTarget?'Nightshift kit unlocked!':
+    (earned?'Daily win! ':'')+(save.daily.wins>=dailyTarget?save.daily.wins+' daily wins':save.daily.wins+' / '+dailyTarget+' wins for the Nightshift kit')
+  const names=remote?[daily?opponent.name:'Rival','You']:['Rider 1','Rider 2']
+  const title=!win?'Dead heat':win>0?(remote?'You win':'Rider 2 wins'):(remote?'Rival wins':'Rider 1 wins')
+  const scores=[opponent,run].map((r,i)=>'<div class="'+(win===(i?1:-1)?'win':'')+'"><small>'+names[i]+'</small><b>'+resultLabel(r)+'</b></div>').join('')
+  const copy=shareButton()
+  dialog('result','<small>'+s.c.name+(daily?' / Daily rival':' / 1v1')+'</small><h2 id="dialogTitle">'+title+'</h2><div class="duelScore">'+scores+
+    '</div><p>'+rule(s.c)+'</p>'+(daily?'<p class="dailyReward">'+reward+'</p>':'')+
+    (remote?button('second','Try again',true):button('first','Rematch',true))+copy+
+    (copy?'<p class="linkNote">The link contains your latest run.</p>':'')+button('home','Main menu'))
+}
+
+function doAction(action,i){
+  if(action==='sound'){save.sound=!save.sound;persist();soundIcon()}
+  audio(save.sound)
+  if(save.sound&&action!=='start')cue('click')
+  switch(action){
+    case 'full':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>notify('Full screen unavailable in this browser.'));break
+    case 'start':start();break
+    case 'next':start(group()[group().findIndex(c=>c.id===selected)+1]?.id??selected);break
+    case 'restart':start(selected,s.free,s.duel,opponent,remote);break
+    case 'duel':duelSetup();break
+    case 'daily':dailySetup();break
+    case 'takeDaily':start(opponent.id,false,true,opponent,true);break
+    case 'prevCourse':case 'nextCourse':{
+      const courses=group(),n=courses.findIndex(c=>c.id===selected)
+      selected=courses[(n+courses.length+(action==='nextCourse'?1:-1))%courses.length].id
+      show('home');duelSetup();break
+    }
+    case 'first':start(selected,false,true);break
+    case 'challenge':handoff(snapshot(s));break
+    case 'second':start(selected,false,true,opponent,remote);break
+    case 'copy':copyLink();break
+    case 'free':start(selected,true);break
+    case 'endFree':endRide(s);results();break
+    case 'sport':selectSport(i);break
+    case 'home':case 'courses':case 'locker':
+      if(location.hash||location.search)history.replaceState(null,'',location.pathname)
+      show(action);break
+    case 'pause':pause();break
+    case 'resume':resume();break
+    case 'guide':guide();break
+    case 'back':back();break
+    case 'choose':choose(i);break
+    case 'ghost':save.ghost=!save.ghost;choose(selected);break
+    case 'kit':selectKit(i);break
+    case 'equip':save.suit=kit;persist();locker();notify(suits[kit][0]+' equipped');break
+  }
+}
+document.addEventListener('click',e=>{
+  let b=e.target.closest('button[data-do]')
+  if(b&&!b.disabled)doAction(b.dataset.do,Number(b.dataset.id))
+})
+document.addEventListener('change',e=>{if(e.target.dataset.option==='sound'){audio(save.sound);soundIcon()}})
+function event(e){
+  if(save.sound)cue(e.kind)
+  if(e.kind==='end'){results();return}
+  if(e.kind==='land'||e.kind==='crash'||e.kind==='trick')view.burst(s,e.kind==='crash'?45:24)
+  if(e.kind==='kicker'&&s.landed===0&&s.c.kind==='park'&&!touch){ $('feed').hidden=false;$('feed').classList.remove('bad');$('event').textContent=currentPad?'A, B or X':'Space, W or X';$('extra').textContent='Start a trick';feedUntil=s.t+.7 }
+  if(e.label){
+    let bad=['miss','crash'].includes(e.kind)
+    $('feed').hidden=false;$('event').textContent=e.label
+    $('feed').classList.toggle('bad',bad)
+    $('extra').textContent=e.detail;feedUntil=s.t+(bad?1.1:e.kind==='gate'?.62:1.14)
+    if(touch&&navigator.vibrate&&!save.reduced)navigator.vibrate(bad?55:13)
+  }
+}
+function setText(id,value){
+  const el=$(id),next=String(value)
+  if(el.textContent!==next)el.textContent=next
+}
+function updateHUD(){
+  const c=s.c
+  if(s.duel)setText('split',opponent?(remote?'You · ':'P2 · ')+split(s,opponent):'P1 · Setting the mark')
+  setText('velocity',Math.round(s.v*3.6))
+  $('fuel').style.transform='scaleX('+s.boost/100+')'
+  $('progress').style.width=100*(c.town?s.free?s.stars/5:clip(1-s.t/c.limit):s.z/c.len)+'%'
+  setText('remaining',c.town?(s.free?'Free ride · ':'')+s.stars+' / 5 stars':Math.ceil(c.len-s.z)+' m left')
+  $('chain').hidden=!s.combo
+  if(s.combo){
+    $('chain').querySelector('b').textContent='Chain  ×'+(1+.25*(s.combo-1))
+    $('chain').querySelector('i').style.transform='scaleX('+clip(s.link/(c.town?2.65:5.7))+')'
+  }
+  if(hintsActive&&s.t>2.45){$('hints').hidden=true;hintsActive=false}
+  $('balance').hidden=!s.manual
+  if(s.manual){
+    $('balance').querySelector('small').textContent=turnLabels[c.gear]
+    const n=$('needle')
+    n.setAttribute('cx',90+s.balance*80)
+    n.setAttribute('cy',27.5-17.5*s.balance*s.balance)
+    n.style.fill=Math.abs(s.balance)>.72?'#ff592c':Math.abs(s.balance)>.35?'#ffce34':'#dfff22'
+  }
+  setText('stat',c.kind==='race'?ordinal(s.place)+' / 4':c.kind==='gate'?s.gates+' / '+c.count:s.score.toLocaleString('en-US'))
+  setText('time',clock(c.town&&!s.free?Math.max(0,c.limit-s.t):s.t))
+  if(s.t>feedUntil&&!$('feed').hidden)$('feed').hidden=true
+  if(s.t>coachUntil&&$('coach').textContent)$('coach').textContent=''
+  const air=s.air>0
+  if(air!==wasAir||!!s.rail!==wasRail){
+    wasRail=!!s.rail
+    $('race').classList.toggle('inAir',air)
+    wasAir=air
+    const hints=currentPad?['Stick','Steer','LT','Brake','RT','Boost','A','Jump','B','Flip','X','Style']:['A D','Steer','S','Brake','Shift','Boost','Space','Jump','W','Flip','X','Style']
+    hints[11]=air?'Style':s.rail?'Switch':turnLabels[c.gear]
+    if(air)hints[7]='Spin'
+    if(c.town)hints.push(currentPad?'Y':'R','Turn back')
+    $('keyboard').innerHTML=hints.map((str,i)=>i%2?' '+str+'</span>':'<span><kbd>'+str+'</kbd>').join('')
+  }
+  $('air').hidden=!air
+  if(air){
+    let t=airtime(s),bar=$('air').querySelector('i')
+    bar.style.transform='scaleX('+clip(t/1.72)+')'
+    bar.style.background=t>.61?'#91ff49':'#ff7637'
+    setText('airtext',(s.turn?s.move||s.turn.type:s.grabbing?'Grab':t<.59?'Land':'Air')+'   '+t.toFixed(1)+'s')
+  }
+}
+
+const controls={KeyX:'trick',KeyR:'reverse',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'brake',KeyS:'brake',Space:'jump',KeyJ:'jump',ArrowUp:'flip',KeyW:'flip',KeyK:'flip',ShiftLeft:'boost',ShiftRight:'boost'}
+function cycle(which){
+  const panel=!$('modal').hidden?'box':state
+  const choices=all('#'+panel+' button:not([disabled]):not([hidden])').filter(el=>el.getClientRects().length)
+  const index=choices.indexOf(document.activeElement)
+  if(choices.length)choices[(Math.max(index,which===1?-1:0)+which+choices.length)%choices.length].focus()
+}
+window.addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.code==='Escape'||e.code==='KeyP'&&['run','pause'].includes(state)){
+    e.preventDefault();if(!e.repeat)back();return
+  }
+  if(e.code==='KeyM'&&!e.repeat&&state!=='pause'){doAction('sound');return}
+  if(state==='run'){
+    let k=controls[e.code]
+    if(k){
+      e.preventDefault()
+      if(!e.repeat){edge[k]=true;pressed.add(e.code)}
+    }
+  }else if(['home','courses'].includes(state)&&['Digit1','Digit2'].includes(e.code)){
+    if(sports[Number(e.key)-1])selectSport(Number(e.key)-1)
+  }else if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code)){
+    e.preventDefault();cycle(['ArrowDown','ArrowRight'].includes(e.code)?1:-1)
+  }else if(!e.repeat&&(e.code==='Enter'||e.code==='Space')&&document.activeElement===document.body){
+    e.preventDefault()
+    if(state==='home'||state==='courses')start()
+    else if(state==='pause')resume()
+  }
+})
+window.addEventListener('keyup',e=>pressed.delete(e.code))
+window.addEventListener('blur',()=>{reset();pause()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();pause()}})
+window.addEventListener('resize',()=>{
+  if(!$('slope').hidden){
+    controlsTouch.reset()
+    view.resize()
+    if(state!=='run'&&s)view.draw(s,time,save.suit,ghost,save.reduced)
+  }
+})
+// The whole scene receives gestures. The pause button stays above it.
+const scene=$('slope')
+scene.addEventListener('contextmenu',e=>e.preventDefault())
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'||e.pointerType==='pen')touch=true
+  if(state!=='run'||e.target!==scene||e.button!==0)return
+  e.preventDefault()
+  if(!controlsTouch.begin(e.pointerId,e.clientX,e.clientY,scene.clientWidth,scene.clientHeight,performance.now(),s))return
+  scene.setPointerCapture(e.pointerId)
+  $('race').classList.add('touch')
+  if(usingZones(s.c))$('zones').hidden=false
+  hintsActive=false;$('hints').hidden=true;coach('',0)
+})
+scene.addEventListener('pointermove',e=>{
+  if(state==='run')controlsTouch.move(e.pointerId,e.clientX,e.clientY,performance.now(),s)
+})
+function release(e){
+  if(state!=='run')return
+  const now=performance.now()
+  if(e.type==='pointerup')controlsTouch.move(e.pointerId,e.clientX,e.clientY,now,s)
+  controlsTouch.end(e.pointerId,now,s,e.type!=='pointerup')
+}
+for(let t of ['pointerup','pointercancel','lostpointercapture'])scene.addEventListener(t,release)
+function poll(){
+  try{currentPad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected)}
+  catch{currentPad=null}
+  if(!currentPad){pad=lastPad={};return}
+  const b=i=>currentPad.buttons[i]?.pressed,x=currentPad.axes[0]||0,y=currentPad.axes[1]||0
+  pad={left:b(14)||x<-.55,right:b(15)||x>.55,axis:Math.abs(x)>.16?x:0,jump:b(0),trick:b(2),reverse:b(3),boost:b(7)||b(5),brake:b(6),flip:b(1),pause:b(9),down:b(13)||y>.55,up:b(12)||y<-.55}
+  let hit=k=>pad[k]&&!lastPad[k]
+  if(hit('pause')&&['run','pause'].includes(state))back()
+  else if(state==='run'){if(hit('jump'))edge.jump=true;if(hit('flip'))edge.flip=true;if(hit('trick'))edge.trick=true;if(hit('reverse'))edge.reverse=true}
+  else if(hit('flip'))back()
+  else if(hit('jump')){
+    if(document.activeElement?.tagName==='BUTTON')document.activeElement.click()
+    else if(['home','courses'].includes(state))start()
+    else document.querySelector('#box .primary')?.click()
+  }else if(state==='home'&&(hit('left')||hit('right')))selectSport((sports.indexOf(sportOf())+(hit('right')?1:sports.length-1))%sports.length)
+  else if(hit('down')||hit('right'))cycle(1)
+  else if(hit('up')||hit('left'))cycle(-1)
+  lastPad=pad
+}
+function input(){
+  const keys=[...pressed].map(code=>controls[code])
+  const both=keys.includes('left')&&keys.includes('right'),k=name=>keys.includes(name)||pad[name]
+  const t=controlsTouch.read(performance.now(),s)
+  let dir=both?0:t.active?t.dir:pad.axis||(Number(!!(k('right')||edge.right))-Number(!!(k('left')||edge.left)))
+  return {dir,manual:k('trick')||t.manual,trick:edge.trick||t.trick,reverse:edge.reverse||t.reverse,
+    brake:both||k('brake')||t.brake,boost:k('boost')||edge.boost||t.boost,hold:k('jump')||t.hold,
+    jump:edge.jump||t.jump,flip:edge.flip||t.flip,spinSign:t.spinSign,railSide:t.railSide}
+}
+function frame(now){
+  delta=clip((now-prev)/1000,0,.12);prev=now;time+=delta
+  poll()
+  if(state==='locker')drawLocker()
+  if(state==='run'){
+    if(count>0){
+      let n=Math.ceil(count)
+      count=Math.max(0,count-delta)
+      if(Math.ceil(count)!==n&&save.sound)cue(count?'tick':'go')
+      setText('shout',Math.ceil(count)||'Go!')
+      edge={};controlsTouch.pending={}
+    }else{
+      if(s.t>.52)setText('shout','')
+      lag+=delta
+      while(lag>=step&&!s.done){
+        let k=input()
+        advance(s,tape?tape.sample(k):k);edge={};lag-=step
+        for(let e of s.events)event(e)
+        s.events.length=0
+      }
+    }
+    if(state==='run'&&!s.free&&!s.duel&&isBoard(s.c)&&s.tick%9<3){
+      for(const g of progress(s)){
+        if(g.done&&!(goalMask & (1<<g.i))){
+          goalMask|=1<<g.i
+          coach('Goal · '+g.label,1.9)
+        }
+      }
+    }
+    view.draw(s,time,save.suit,ghost,save.reduced)
+    updateHUD()
+    play(save.sound&&state==='run'&&!count?s:null,save.music)
+  }
+  requestAnimationFrame(frame)
+}
+function openChallenge(){
+  if(!location.hash.startsWith('#ride'))return
+  try{
+    const run=replay(location.hash.slice(1))
+    selected=run.id;show('home')
+    handoff(run,true)
+  }catch{notify('That run link is incomplete or from a different game version.')}
+}
+show('home')
+openChallenge()
+window.addEventListener('hashchange',openChallenge)
+requestAnimationFrame(frame)

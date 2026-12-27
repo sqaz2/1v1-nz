@@ -1,0 +1,417 @@
+import {extension,plaza,blocks,routes,moves,railStyles,styleMove,slideLabels,turnLabels} from './sports.mjs'
+// World-space metres, seconds. Discrete input events are consumed once, at a fixed tick.
+export const step = 1 / 90
+export const clip = (v,a=0,b=1) => Math.max(a,Math.min(b,v))
+export const mix = (a,b,f) => a+(b-a)*f
+export const ease = f => (3-2*f)*f*f
+export const rand = n => () => ((n = (1664525*n + 1013904223) >>> 0)/4294967296)
+export const tour = [
+  {name:'Pine Ridge',sport:'Downhill',kind:'race',level:'Easy',len:920,w:11,base:25,seed:34,
+   sky:'#4badee',ice:'#c4def4',shadow:'#6495ce',edge:'#007ddf',light:'#f8fdff',
+   line:[0,1,7,10,-3,-11,-6,6,14,6,-5,-8,6,9,1,0],
+   pace:[26.4,24.8,23.15],goal:[3,2,1],tip:'Race three riders. Ride the lime strips and hold boost to take the lead.'},
+  {name:'Copper Pass',sport:'Slalom',kind:'gate',level:'Easy',len:960,w:11,base:23,seed:79,
+   sky:'#ef996d',ice:'#dbceee',shadow:'#977eb9',edge:'#5857d8',light:'#fff1dc',
+   line:[0,-2,-9,-6,6,17,9,-3,-12,-2,13,11,1,-9,-1,3],
+   goal:[8,11,14],count:14,tip:'Pass between the matching flags. Aim for the coloured stripe on the snow.'},
+  {name:'Glacier Park',sport:'Slopestyle',kind:'park',level:'Medium',len:1120,w:12,base:24,seed:293,
+   sky:'#75cce1',ice:'#bfebf2',shadow:'#5296ae',edge:'#009daa',light:'#f6ffff',
+   line:[0,2,6,3,-8,-10,0,8,12,5,-8,-11,-6,4,10,1,0],
+   goal:[3000,6500,10500],tip:'Ramps launch you. Tap spin or flip in the air. Link tricks and rail slides to multiply points.'},
+  {name:'Wolf Creek',sport:'Boardercross',kind:'race',level:'Hard',len:1330,w:9.4,base:28,seed:456,
+   sky:'#89bfeb',ice:'#bdd3e3',shadow:'#5688ac',edge:'#ef5429',light:'#fffbeb',
+   line:[0,0,-10,-19,-2,13,0,-18,-6,14,22,2,-15,-10,7,17,2,-18,-10,8,11,-2,0],
+   pace:[30.15,28.8,27.6],goal:[3,2,1],tip:'Cut inside the bends and jump the boulders. Save boost for a clear stretch.'},
+  {name:'Whiteout',sport:'Storm slalom',kind:'gate',level:'Expert',len:1230,w:10,base:26.5,seed:94,
+   sky:'#8098b1',ice:'#bad2eb',shadow:'#6992c2',edge:'#304eab',light:'#eaf5ff',
+   line:[0,0,9,20,6,-10,-6,8,4,-12,3,20,7,-7,-18,-3,10,18,0,-10,-2],
+   goal:[12,16,20],count:21,tip:'Read the next gate through the flurries. Use the brake to set up tight turns.'},
+  {name:'Afterglow',sport:'Big air',kind:'park',level:'Expert',len:1480,w:11,base:28,seed:585,
+   sky:'#392f82',ice:'#aeacd9',shadow:'#655596',edge:'#f24eb6',light:'#f7ebff',
+   line:[0,1,9,12,0,-14,-5,6,18,1,-13,-3,8,4,-12,-5,14,11,-6,-11,5,1],
+   goal:[7000,13500,20000],tip:'Stack rotations on big kickers. Hold spin to add a grab. Finish each move before touchdown.'}
+].concat(extension).map((c,id)=>({gear:'snow',...c,id}))
+export const suits=[
+  ['Wildfire','#ff4916','#ff8827','#ab1f0e','#e1ff13'],
+  ['Voltage','#c4ee18','#faff8d','#70a425','#ff5325'],
+  ['Riptide','#10caf9','#92feff','#006cd4','#ffec3c'],
+  ['Orchid','#a567ff','#edacff','#4a23be','#56ffed'],
+  ['Polar','#fafbff','#ffffff','#90b4d4','#ff4433'],
+  ['Punch','#fc286c','#ff8997','#a3094e','#8dffef'],
+  ['Midnight','#202e46','#465373','#11192b','#ffb016'],
+  ['Glacier','#40ffe5','#eafffb','#048dba','#f74377'],
+  ['Sunburn','#ffba24','#fff588','#d53819','#00ffd9'],
+  ['Alpenglow','#e03cad','#ffb4ee','#6629c4','#ffb324'],
+  ['Neon','#222036','#514078','#0c081f','#48ffbd'],
+  ['Nightshift','#296dff','#aafe45','#2a2153','#75edfb'],
+  ['Headliner','#f5c248','#fffbd9','#af601d','#0e1324']
+]
+export function centre(c,z){
+  let p=clip(z/c.len)*(c.line.length-1),i=Math.floor(p),f=p-i
+  let a=c.line[Math.max(0,i-1)],b=c.line[i],d=c.line[i+1]??b,e=c.line[i+2]??d
+  return b+.5*f*(d-a+f*(2*a-5*b+4*d-e+f*(3*(b-d)+e-a)))
+}
+export const bend=(c,z)=>(centre(c,z+3)-centre(c,z-3))/6
+export const height=z=>.64*Math.sin(z*.038)+.3*Math.sin(.071*z)-.15*Math.sin(.019*z)
+export const bank=(c,x,z)=>Math.max(0,Math.abs(x-centre(c,z))-c.w)*(.28+.14*Math.cos(.132*x+.056*z))
+export const ordinal=n=>['','1st','2nd','3rd','4th'][n]
+export const badges=['','Bronze','Silver','Gold']
+export function clock(t){const n=Math.round(100*t);return Math.floor(n/6000)+":"+String(Math.floor(n/100)%60).padStart(2,"0")+"."+String(n%100).padStart(2,"0")}
+export function value(c,num){return c.kind==='race'?ordinal(num):c.kind==='gate'?num+' / '+c.count:num.toLocaleString('en-US')+' pts'}
+export function course(id){
+  let c=tour[id],rng=rand(c.seed),obs=[]
+  if(c.town)return plaza(c)
+  function add(type,z,off,r,extra={}){
+    obs.push({type,x:centre(c,z)+off,z,r,...extra})
+  }
+  if(id>=6&&c.kind!=='gate')routes(c,add)
+  else if(c.kind==='race'){
+    // Sequence entries describe a line through a bend. Boost strips, jumps and hazards alternate.
+    let easy=[[47,0],[99,4],[146,-6,'fir'],[192,3,'ramp'],[255,0,'rock'],[312,-4],[355,3,'fir'],[409,-2,'rock'],[455,3],[509,-4,'ramp'],[580,6,'fir'],[615,-5,'rock'],[646,1],[703,2,'fir'],[753,-3],[803,5,'rock'],[849,1],[880,-5,'fir']]
+    let hard=[[52,1],[87,0,'rock'],[118,-4],[150,3,'fir'],[186,-3,'ramp'],[236,4,'rock'],[263,-4],[305,-3,'rock'],[305,6,'fir'],[346,2],[379,-4,'fir'],[411,1,'ramp'],[470,0,'rock'],[502,5],[536,-1,'fir'],[573,-5,'rock'],[608,2],[643,4,'fir'],[683,-3,'ramp'],[741,-1],[776,3,'rock'],[776,-6,'fir'],[808,-1],[850,-3,'fir'],[891,1,'rock'],[925,5],[956,-1,'rock'],[995,-4,'ramp'],[1047,3,'fir'],[1080,-2],[1110,-5,'fir'],[1149,3,'rock'],[1181,-1],[1223,5,'fir'],[1260,-2,'rock'],[1296,2]]
+    for(let [z,off,t='pad'] of (id===0?easy:hard))add(t,z,off,t==='pad'?2.15:t==='ramp'?3.15:t==='rock'?1.23:1.04)
+  }
+  if(c.kind==='gate'){
+    for(let i=0;i<c.count;i++){
+      let z=62+i*(c.len-117)/(c.count-1),x=i?((i%2)?1:-1)*(2.9+rng()*(id===1?1.9:2.6)):0
+      if(id===4&&[5,6,14,15].includes(i))x*=-.78
+      add('gate',z,x,id===1?3.85:3.15,{i})
+      if(i%3===2)add('rock',z,-Math.sign(x)*6.6,1.18)
+    }
+  }
+  if(c.kind==='park'&&id<6){
+    let lines=id===2?[0,-4,2,4,-1,-4,1,4,-3,-1,4,-1]:[0,-4,4,-1,3,-3,-5,4,-4,2,4,-3,1,4,-4,0]
+    lines.forEach((s,i)=>{
+      let z=62+i*(c.len-147)/(lines.length-1)
+      let type=i%4===2?'rail':'ramp'
+      add(type,z,s,type==='rail'?1.6:id===2?3.8:3.35,{big:i%4===3||id===5})
+      if(type==='rail'||i%3===1)add(type==='rail'?'ramp':'rail',z,s<0?5:-5,type==='rail'?3:1.45,{big:false})
+      else if(i>0&&i%2===0)add(i%4===0?'fir':'rock',z,s>0?-6:6,1.16)
+      if(i%4===1)add('pad',z-32,s*.6,2)
+    })
+  }
+  add('finish',c.len,0,c.w)
+  return obs.sort((a,b)=>a.z-b.z)
+}
+export function create(id,free=false){
+  const c=tour[id]
+  return {id,c,obs:course(id),blocks:c.town?blocks(c):[],free:!!(free&&c.town),heading:0,turnBack:0,lastBank:-4,stars:0,unique:new Set(),angleSpeed:0,
+    skills:{pads:0,gateRun:0,bestGates:0,airMoves:0,flips:0,mix:0,grinds:0,switches:0,exits:0,transfers:0,manual:0,kickflips:0},
+    balance:0,manual:0,weight:0,sway:0,manualLock:false,style:0,move:'',lastName:'',link:0,departed:-100,transfer:false,railSign:1,
+    t:0,z:c.town?-c.length/2+9:0,x:0,dx:0,v:6,lean:0,boost:55,burst:0,boosting:false,fall:0,air:0,vy:0,
+    spin:0,flip:0,turn:null,hold:0,grabbing:false,combo:0,last:-100,tricks:[],rail:null,railDist:0,place:4,crashes:0,
+    score:0,gates:0,passed:0,maxCombo:0,topSpeed:0,landed:0,done:false,events:[],track:[],tick:0,
+    trace:[],bots:(c.pace||[]).map((pace,i)=>({pace,x:[-3.4,3.5,0][i],z:[3,2,6][i],v:6,lean:0,air:0,vy:0,
+        name:['Rio','Kai','Sol'][i],suit:[3,2,1][i],lane:[-3.4,3.5,0][i]}))}
+}
+const emit=(s,kind,label='',detail='')=>s.events.push({kind,label,detail})
+function bail(s,reason){
+  s.exitTrick=false;s.skills.gateRun=0
+  s.railStyle=0;s.queue=null;s.transfer=false;s.link=0;s.fall=1.02; s.v*=.39;s.dx*=.2;s.air=s.vy=s.combo=s.flip=s.spin=s.hold=s.burst=0
+  s.weight=s.sway=s.manual=s.balance=s.style=0;s.move='';s.manualLock=true;s.rail=s.turn=null;s.tricks=[];s.grabbing=false;s.crashes++;s.boosting=false
+  emit(s,'crash','Wipeout',reason)
+}
+function launch(s,power){
+  s.exitTrick=s.departed===s.t&&s.qualifiedRail&&['snow','skate'].includes(s.c.gear)
+  s.queue=null;s.transfer=false;s.style=0;s.move='';s.onRamp=power>8;s.lip=s.onRamp?1.27:s.departed===s.t?.68:0;s.flight=power/8;s.vy=power;s.air=.04;s.flip=s.spin=s.hold=0;s.tricks=[];s.turn=null;emit(s,'pop')
+}
+function reward(s,points,name){
+  s.combo=s.link>0?Math.min(8,s.combo+1):1
+  const repeated=name===s.lastName&&s.c.town
+  if(s.transfer){s.skills.transfers++;name='Transfer + '+name;points+=420;s.transfer=false}
+  s.maxCombo=Math.max(s.maxCombo,s.combo);s.last=s.t;s.landed++;s.lastName=name
+  s.repeats=repeated?(s.repeats||0)+1:0
+  s.link=s.c.town?2.65:5.7
+  let score=Math.round(points*(1+.25*(s.combo-1))*(repeated?(s.repeats>1?.32:.55):1))
+  s.score+=score;s.boost=Math.min(100,s.boost+points*.034)
+  emit(s,'trick',name,'+'+score.toLocaleString('en-US')+' pts'+(s.combo>1?'   ×'+(1+.25*(s.combo-1)):''))
+}
+export function airtime(s){return (s.vy+Math.sqrt(s.vy*s.vy+32*s.air))/16}
+function airStep(s,k,dt){
+  if(s.queue&&!s.turn){k={...k,...s.queue};s.queue=null}
+  if(!s.turn&&k.trick){
+    let [move,duration,points]=styleMove(s.c.gear,k.dir)
+    s.move=move;s.turn={type:'style',move,points,phase:0,duration,sign:k.dir<0?-1:1};emit(s,'rotate')
+  }else if(!s.turn&&(k.jump||k.flip)){
+    let flip=k.flip
+    s.turn={type:flip?'flip':'spin',phase:0,duration:flip?.72:.56,sign:k.spinSign||(k.dir<0?-1:1)}
+    emit(s,'rotate')
+  }
+  let turn=s.turn
+  if(turn){
+    turn.phase=clip(turn.phase+dt/turn.duration)
+    s[turn.type]=Math.PI*2*ease(turn.phase)*turn.sign
+    if(turn.phase>=1){s.tricks.push(turn.move||turn.type);s.turn=null;s[turn.type]=0;s.move=''}
+    if(turn.phase>.72&&(k.trick||k.flip||k.jump))s.queue={trick:k.trick,flip:k.flip,jump:k.jump,dir:k.dir,spinSign:k.spinSign}
+  }else if(s.queue){s.queue=null
+  }
+  s.grabbing=!!k.hold
+  if(s.grabbing)s.hold+=dt
+  s.air+=s.vy*dt-8*dt*dt;s.vy-=16*dt
+  if(s.air<=0){
+    s.air=s.vy=s.spin=s.flip=s.style=0;s.move='';s.queue=null;s.grabbing=false
+    if(s.turn){
+      if(s.turn.phase<.83&&s.turn.phase>.13){bail(s,'Start the rotation earlier');return}
+      if(s.turn.phase>=.83)s.tricks.push(s.turn.move||s.turn.type)
+      s.turn=null
+    }
+    let spins=s.tricks.filter(t=>t==='spin').length,flips=s.tricks.filter(t=>t==='flip').length,grab=s.hold>.25
+    let moves=s.tricks.filter(t=>t!=='spin'&&t!=='flip')
+    let bonus=moves.reduce((a,m,i)=>a+(moves.indexOf(m)===i?1:.65)*[-1,0,1].map(d=>styleMove(s.c.gear,d)).find(row=>row[0]===m)[2],0)
+    const styles=s.unique.size
+    moves.forEach(t=>s.unique.add(t))
+    const variety=styles<3&&s.unique.size===3
+    const held='Grab'
+    let points=spins*320+flips*460+(grab?180:0)+(spins&&flips?180:0)+bonus+Math.max(0,new Set(s.tricks).size-1)*120
+    if(points){
+      s.skills.airMoves+=spins+flips+moves.length+Number(grab)
+      s.skills.kickflips+=moves.filter(m=>m==='Kickflip').length
+      s.skills.flips+=flips
+      if(spins&&flips)s.skills.mix++
+      // The exit is only banked on a clean landing. A failed trick never pays.
+      const exit=s.exitTrick
+      if(exit)s.skills.exits++
+      s.exitTrick=false
+      const base=s.onRamp?points:Math.round(points*(s.c.town?.49:.32))
+      reward(s,base+(exit?350:0),[exit?'Rail out':'',spins?spins*360+'°':'',flips?((flips>1?flips+'× ':'')+'Flip'):'',...moves,grab?held:''].filter(Boolean).join(' + '))
+    }else emit(s,'land')
+    if(variety&&s.c.kind==='park'){s.score+=1000;emit(s,'power','All three styles','+1,000 pts')}
+  }
+}
+function shiftGrind(s,dir){
+  if(s.railStyle)return
+  s.railStyle=dir>.28?2:1
+  s.railStyleStart=s.railDist
+  emit(s,'rail',railStyles[s.c.gear][s.railStyle-1],'Hold for 2 m')
+}
+function slideOff(s){
+  let dist=s.railDist-(s.railEntry||0);s.departed=s.t;s.lastRail=s.rail;s.rail=null;s.balance=0
+  const shift=s.railStyle&&s.railDist-s.railStyleStart>=2
+  s.qualifiedRail=dist>2
+  if(s.qualifiedRail){s.skills.grinds++;if(shift)s.skills.switches++}
+  if(dist>2)reward(s,Math.round(dist*34)+(shift?275:0),shift?railStyles[s.c.gear][s.railStyle-1]:slideLabels[s.c.gear])
+  s.railStyle=0
+}
+function advanceBots(s,dt){
+  for(let [i,b] of s.bots.entries()){
+    let z=b.z
+    b.v=Math.min(b.v+dt*(7.8+i*.5),b.pace*(1+.048*Math.sin(z*.034+i*4)))
+    b.z+=dt*b.v
+    let target=centre(s.c,b.z)+b.lane+Math.sin(z*.029+i*3)*1.8
+    for(let o of s.obs){
+      let d=o.z-z
+      if(d>32)break
+      if(d < -2)continue
+      if((o.type==='fir'||o.type==='rock')&&Math.abs(o.x-target)<2.25)target=o.x+Math.sign(target-o.x||1)*2.4
+      if(o.type==='ramp'&&z<o.z&&b.z>=o.z&&Math.abs(o.x-b.x)<o.r)b.vy=9
+    }
+    b.lean=clip((target-b.x)*.4,-1,1)
+    b.x+=clip((target-b.x)*dt*3,-9*dt,9*dt)
+    b.air=Math.max(0,b.air+b.vy*dt)
+    b.vy=b.air?b.vy-16*dt:0
+  }
+  s.place=1+s.bots.filter(b=>b.z>s.z).length
+}
+export function advance(s,k={}){
+  if(s.done)return
+  let dt=step,c=s.c,dir=clip(k.dir||0,-1,1),old=s.z,ox=s.x
+  s.t+=dt;s.tick++
+  if(!s.manual&&!s.rail)s.link=Math.max(0,s.link-dt)
+  if(s.link===0)s.combo=0
+  balance(s,k,dt,dir)
+  // Shift the hips and unweight the front wheel or nose before the torso follows.
+  s.weight=mix(s.weight,s.manual?1:0,dt*(s.manual?18:14))
+  s.sway=mix(s.sway,s.manual?s.balance:0,dt*12)
+  if(s.c.town){rideTown(s,k,dt,dir);return}
+  if(s.manual)dir*=.4
+  s.burst=Math.max(0,s.burst-dt);s.fall=Math.max(0,s.fall-dt)
+  let boost=k.boost&&s.boost>0&&!s.fall&&!k.brake&&!s.rail
+  if(boost)s.boost=Math.max(0,s.boost-19*dt)
+  else if(!k.boost&&!s.fall)s.boost=Math.min(100,s.boost+2.3*dt)
+  s.boosting=!!(boost||s.burst)
+  let edge=Math.abs(s.x-centre(c,s.z))>c.w-.55
+  let target=c.base+(boost?9.3:0)+(s.burst?6.5:0)-Math.abs(s.lean)*1.55
+  if(edge)target*=.60
+  if(k.brake&&!s.air)target=9
+  if(s.fall)target=6
+  s.v+=clip(target-s.v,-(k.brake?31:14)*dt,(s.boosting?19:8.2)*dt)
+  s.topSpeed=Math.max(s.topSpeed,s.v)
+  s.z+=dt*s.v
+  if(s.fall)dir=0
+  s.lean=mix(s.lean,dir,dt*8)
+  let vel=dir*(s.air?6:10.8)*(k.brake?.84:1)
+  s.dx=mix(s.dx,vel,dt*(s.air?4.6:10.7))
+  s.x+=s.dx*dt+(centre(c,s.z)-centre(c,old))*(s.air?.24:.58)
+  if(s.rail){
+    s.railDist=s.z-s.rail.z
+    s.x=s.rail.x;s.dx=0
+    if(k.trick)shiftGrind(s,k.railSide||dir)
+    if(k.jump||s.railDist>=17)slideOff(s)
+  }
+  if(!s.fall){
+    if(!s.air&&k.jump)launch(s,7.75)
+    else if(s.air)airStep(s,k,dt)
+  }
+  let side=s.x-centre(c,s.z)
+  if(Math.abs(side)>c.w+.65){
+    s.x=centre(c,s.z)+Math.sign(side)*(c.w-.35);s.dx=0
+    if(!s.fall){bail(s,'Course edge');s.dx=-Math.sign(side)*8}
+  }
+  for(let o of s.obs){
+    if(o.z>s.z)break
+    if(o.z<=old)continue
+    let hit=Math.abs(o.x-mix(ox,s.x,(o.z-old)/(s.z-old)))<=o.r
+    if(o.type==='gate'){
+      s.passed++
+      if(hit&&!s.fall){
+        o.cleared=true;s.gates++;s.skills.bestGates=Math.max(s.skills.bestGates,++s.skills.gateRun);s.boost=Math.min(100,s.boost+8)
+        emit(s,'gate','Gate clear',s.gates+' / '+c.count)
+      }else {s.skills.gateRun=0;emit(s,'miss','Missed gate')}
+    }
+    if(!hit||s.fall)continue
+    if(o.type==='pad'&&s.air<.55){
+      s.skills.pads++;s.boost=Math.min(100,s.boost+30);s.burst=1.4;s.v=Math.max(s.v,c.base+5);o.cleared=true
+      emit(s,'power','Surge','+30 boost')
+    }
+    if(o.type==='ramp'&&s.air<.28&&!s.turn){launch(s,c.kind==='race'?8.8:o.big?14.6:12.6);emit(s,'kicker')}
+    if(o.type==='rail'&&!s.air){s.rail=o;s.railDist=0;s.x=o.x;s.transfer=s.t-s.departed<3.6&&o!==s.lastRail;emit(s,'rail',slideLabels[c.gear],'Jump to dismount')}
+    if(o.type==='fir'||(o.type==='rock'&&s.air<1.14))bail(s,o.type==='fir'?'Tree impact':'Jump over rocks')
+  }
+  advanceBots(s,dt)
+  if(s.tick%3===1){
+    s.track.push([s.x,s.z,!!(s.air||s.fall||s.rail)])
+    if(s.track.length>32)s.track.shift()
+  }
+  if(!s.free&&s.tick%9===1)recordFrame(s)
+  if(s.z>=c.len){
+    s.t-=(s.z-c.len)/s.v;s.z=c.len;s.done=true
+    s.mark=c.kind==='race'?s.place:c.kind==='gate'?s.gates:s.score
+    s.medal=s.free?0:c.goal.filter(n=>c.kind==='race'?s.mark<=n:s.mark>=n).length
+    emit(s,'end')
+  }
+}
+const trickNames=['',...new Set(Object.values(moves).flat().map(([name])=>name))]
+export function altitude(s){
+  return s.air?s.air+(s.lip||0)*clip(airtime(s)/s.flight):s.rail?.68:0
+}
+function recordFrame(s){
+  s.trace.push([s.x,s.z,altitude(s),s.lean,s.spin,s.flip,s.heading,s.style,s.manual,trickNames.indexOf(s.move),Number(!!s.rail),Number(!!s.grabbing),s.railStyle||0,s.weight,s.sway,s.c.kind==='gate'?s.gates:s.score].map(n=>Math.round(n*100)/100))
+}
+export function ghostAt(trace,t){
+  if(!trace||!trace.length)return null
+  // The first sample is at tick 1, then every ninth tick.
+  let n=Math.max(0,(t-step)*10),i=Math.floor(n),p=trace[i],q=trace[i+1]||p
+  if(!Array.isArray(p)||!Array.isArray(q)||p.length<6||q.length<6)return null
+  let [x,z,air,lean,spin,flip,heading=0,style=0,manual=0]=p.map((v,j)=>mix(v,q[j],n-i))
+  let nearest=n-i<.5?p:q
+  return {x,z,air,lean,spin,flip,heading,style,manual,move:trickNames[nearest[9]]||'',rail:!!nearest[10],grabbing:!!nearest[11],railStyle:nearest[12]||0,weight:nearest[13],sway:nearest[14]||0,progress:p[15]}
+}
+
+// Landing a manual keeps the chain alive. Drift gradually gets stronger while balancing.
+function balance(s,k,dt,dir){
+  if(!k.manual)s.manualLock=false
+  let held=k.manual&&!s.manualLock&&!s.air&&!s.fall&&!s.rail&&!k.jump
+  if(held){
+    if(!s.manual)s.balance=0
+    s.manual+=dt
+    let sign=(s.landed%2===0?1:-1)
+    s.balance+=dt*(sign*(.24+s.manual*.051)+Math.sin(s.t*3)*.25+dir*1.76)
+    if(Math.abs(s.balance)>1){s.link=0;bail(s,'Countersteer to balance')}
+  }else if(s.manual){
+    if(!s.fall&&s.manual>=1-1e-6)s.skills.manual++
+    if(!s.fall&&s.manual>.36)reward(s,Math.round(Math.min(s.manual,4)*98),turnLabels[s.c.gear])
+    s.manual=s.balance=0
+  }
+}
+export function endRide(s){
+  if(s.done)return
+  s.mark=s.score;s.medal=s.free?0:s.c.goal.filter(n=>s.score>=n).length
+  s.done=true;emit(s,'end')
+}
+function rideTown(s,k,dt,dir){
+  let {c}=s,oldX=s.x,oldZ=s.z
+  s.fall=Math.max(0,s.fall-dt);s.burst=Math.max(0,s.burst-dt)
+  const boost=k.boost&&s.boost>0&&!s.fall&&!k.brake&&!s.rail&&!s.air
+  if(boost)s.boost=Math.max(0,s.boost-18*dt)
+  else if(!k.boost)s.boost=Math.min(100,s.boost+3*dt)
+  s.boosting=!!(boost||s.burst)
+  if(s.fall)dir=0
+  if(s.manual)dir*=.21
+  if(k.reverse&&!s.air&&!s.rail&&!s.fall&&!s.turnBack){s.turnBack=.42;s.turnDir=dir<0?-1:1}
+  const speed=s.fall?2:k.brake?0:s.manual?c.base*.88:c.base+(boost?5:0)+(s.burst?3:0)
+  s.v+=clip(speed-s.v,-dt*(k.brake?23:12),dt*8)
+  s.lean=mix(s.lean,dir,dt*9)
+  s.angleSpeed=mix(s.angleSpeed,dir*(s.air?.5:1.84),dt*10.8)
+  if(s.turnBack>0){
+    let f=Math.min(dt,s.turnBack);s.heading+=s.turnDir*f*Math.PI/.42;s.turnBack-=f
+  }else if(!s.rail)s.heading+=s.angleSpeed*dt
+  if(s.rail){
+    let o=s.rail
+    s.railDist+=s.v*dt
+    let d=(s.railDist-o.length/2)*s.railSign
+    s.x=o.x+d*o.sin;s.z=o.z+d*o.cos
+    if(k.trick)shiftGrind(s,k.railSide||dir)
+    if(k.jump||s.railDist>=o.length||k.brake)slideOff(s)
+  }else{
+    s.x+=Math.sin(s.heading)*s.v*dt;s.z+=Math.cos(s.heading)*s.v*dt
+  }
+  if(!s.fall){
+    if(!s.air&&k.jump)launch(s,c.gear==='skate'?7.48:7.95)
+    else if(s.air)airStep(s,k,dt)
+  }
+  for(let o of s.obs){
+    let x=s.x-o.x,z=s.z-o.z
+    const reach=Math.max(17,o.length/2+o.r)
+    if(Math.abs(x)>reach||Math.abs(z)>reach)continue
+    let across=x*o.cos-z*o.sin,along=x*o.sin+z*o.cos
+    if(o.type==='star'&&!o.cleared&&Math.hypot(x,z)<3.7){
+      o.cleared=true;s.stars++
+      let n=s.stars===5?2500:500
+      s.score+=n;s.boost=Math.min(100,s.boost+20)
+      emit(s,'power',s.stars===5?'All five stars!':'Star '+s.stars+' / 5','+'+n+' pts')
+      continue
+    }
+    if(s.air||s.rail||s.fall||Math.abs(across)>o.r)continue
+    let last=(oldX-o.x)*o.sin+(oldZ-o.z)*o.cos,alignment=Math.cos(s.heading-o.a)
+    if(o.type==='rail'&&Math.abs(along)<o.length/2&&Math.abs(alignment)>.69&&s.t-s.departed>.36&&s.v>4){
+      s.railSign=Math.sign(alignment)
+      s.railDist=o.length/2+along*s.railSign
+      if(s.railDist>o.length*.76)continue
+      s.railEntry=s.railDist
+      s.rail=o;s.heading+=Math.asin(Math.sin(o.a-s.heading)*s.railSign);s.angleSpeed=0
+      s.transfer=!!(s.lastRail&&o!==s.lastRail&&s.t-s.departed<3.6)
+      s.manual=0;emit(s,'rail',slideLabels[c.gear],'Jump to dismount')
+    }
+    if(last*along<=0&&last!==along){
+      if(o.type==='ramp'&&s.v>3&&Math.abs(alignment)>.35){
+        launch(s,(o.high?13:10.4)+Math.min(s.v*.085,1.8));emit(s,'kicker')
+      }else if(o.type==='pad'){s.burst=1.4;s.boost=Math.min(100,s.boost+25);emit(s,'power','Surge','+25 boost')}
+    }
+  }
+  // A glancing approach to a storefront keeps you moving along the bank.
+  let bankX=false,bankZ=false
+  for(let b of s.blocks){
+    let x=s.x-b.x,z=s.z-b.z
+    let px=b.hw+1.45-Math.abs(x),pz=b.hl+1.45-Math.abs(z)
+    if(px<=0||pz<=0)continue
+    if(px<pz){s.x+=Math.sign(x)*(px+.21);bankX=x*Math.sin(s.heading)<0}
+    else{s.z+=Math.sign(z)*(pz+.21);bankZ=z*Math.cos(s.heading)<0}
+  }
+  // Keep the heading continuous across reflections for the camera and ghost.
+
+  let wallX=Math.abs(s.x)>c.w-3,wallZ=Math.abs(s.z)>c.length/2-3
+  if(wallX||wallZ||bankX||bankZ){
+    let angle=s.heading
+    if(wallX||bankX)angle=-angle
+    if(wallZ||bankZ)angle=Math.PI-angle
+    s.heading+=Math.atan2(Math.sin(angle-s.heading),Math.cos(angle-s.heading))
+    s.x=clip(s.x,4-c.w,c.w-4);s.z=clip(s.z,4-c.length/2,c.length/2-4)
+    s.turnBack=0;s.rail=null;s.railStyle=0
+    if(!s.air&&!s.fall&&s.t-s.lastBank>1.3&&s.v>5&&(wallX||wallZ||bankX&&Math.abs(Math.sin(s.heading))>.48||bankZ&&Math.abs(Math.cos(s.heading))>.48)){
+      launch(s,11.7);s.lastBank=s.t;emit(s,'kicker')
+    }
+  }
+  s.topSpeed=Math.max(s.topSpeed,s.v)
+  if(!s.free&&s.tick%9===1)recordFrame(s)
+  if(!s.free&&s.t+1e-6>=c.limit){s.t=c.limit;endRide(s)}
+}

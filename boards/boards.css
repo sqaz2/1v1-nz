@@ -1,0 +1,165 @@
+/* Board tour navigation, scorecards and in-run splits. */
+:root{--ice:#60f1fa}
+#homeMain nav{width:72%;gap:clamp(7px,1.3vh,12px)}
+#home .sports:has(:nth-child(2):last-child){width:72%}
+#home nav .btn{padding-inline:.77em;gap:.45em;min-height:clamp(42px,6.85vh,74px)}
+#home nav .primary{min-height:clamp(48px,8.5vh,90px)}
+#home nav .versus{background:#092842ed;border-color:var(--ice);color:var(--ice)}
+#home nav .versus:hover{background:var(--ice);color:var(--night)}
+#home nav .pair{display:flex;gap:9px;margin:0 10% 0 -10%}
+#home nav .pair button.btn{margin:0;flex:1;justify-content:center;font-size:clamp(1.1rem,min(1.9vw,3.33vh),2rem);padding:0 .4em}
+#home nav .pair:has(.freeride[hidden]) .btn{justify-content:flex-start;padding:0 .9em}
+#home nav .btn[data-do=courses]{margin:0 7% 0 -7%}
+#taskCount{margin-left:auto;font:700 .78rem Body,Arial;color:#dcebf6;letter-spacing:.02em}
+#taskCount:empty{display:none}
+#home nav .btn:hover #taskCount{color:var(--night)}
+#home nav .btn span,#taskCount{pointer-events:none}
+#targets:empty{display:none}
+#targets{margin-top:.9rem}
+.goalList{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.goalList .goalLine{display:flex;align-items:center;gap:.6em;font-size:.95rem;font-weight:bold;color:#dce9fc}
+.goalLine>span{color:#bbcede;font-variant-numeric:tabular-nums;font-size:.85rem;margin-left:auto}
+.goalList .goalLine.done{color:var(--yellow)}
+.goalLine .ring{width:16px;height:16px;border-radius:50%;border:2px solid #7795ac;flex:none;display:grid;place-items:center}
+.goalLine .ring svg{width:13px;height:13px;stroke-width:3}
+.goalLine.done .ring{background:var(--yellow);border-color:var(--yellow);color:var(--night)}
+.goalLine.done>span{color:var(--yellow)}
+#box .goalList{display:grid;gap:.48rem;margin:1rem 0;padding:1rem 0;border-top:1px solid #ffffff24;border-bottom:1px solid #ffffff24}
+#box .check{gap:9px}
+#courses .row{margin-bottom:.15em}
+#courses .card .dots{display:flex;gap:4px;margin-top:6px}
+.dots i{background:#ffffff45;width:19px;height:4px;transform:skew(-15deg)}
+.dots i.done{background:var(--yellow)}
+#box .duelIcon{width:1em;height:1em;color:var(--ice)}
+#box .duelScore{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:.9em 0}
+.duelScore div{display:grid;gap:5px;padding:.86rem .6rem;background:#07162fc7;border-bottom:3px solid #466381}
+.duelScore .win{border-color:var(--yellow);color:var(--yellow)}
+.duelScore b{font:italic bold clamp(1.5rem,4vh,2.1rem)/1 Race,sans-serif}
+#box .copy{border-color:var(--ice);color:var(--ice)}
+#box .copy:hover{color:var(--night)}
+#shareLink{font:inherit;background:#06162d;border:1px solid var(--ice);width:100%;padding:.72em;user-select:text;-webkit-user-select:text}
+#box .linkNote{font-size:.89rem;margin:.5rem 0 0}
+#split{position:absolute;top:max(16vh,112px);right:3vw;color:var(--ice);padding:6px 11px 7px;transform:skewX(-8deg);background:#031633da;font:italic 700 clamp(1rem,2.55vh,1.6rem)/1 Race;text-transform:uppercase}
+#race.town #split{top:calc(max(12.5vh + 10px,68px) + clamp(74px,18vmin,127px) + 10px)}
+#race.touch #chain{top:max(14vh,96px)}
+#race #zones{display:grid;position:absolute;bottom:0;width:100%;height:min(54vh,340px);grid-template-columns:2fr 1fr 1fr;grid-template-rows:1fr 1fr;text-align:center}
+#zones div{border:1px solid #ffffff25;display:grid;align-content:center;font:italic 700 clamp(1rem,2.7vh,1.8rem)/1 Race;text-transform:uppercase;text-shadow:0 1px 5px #081529;background:linear-gradient(transparent,#06152940)}
+#zones div:first-child{grid-row:1 / span 2;align-content:end;padding-bottom:3.7vh}
+#zones div:last-child{grid-column:2 / 4;color:var(--yellow)}
+#zones small{display:block;margin-top:7px;font:700 .72rem Body;letter-spacing:.025em}
+#race:has(#zones:not([hidden])) .instruments{left:4vw;bottom:16%;transform:none}
+#race:has(#zones:not([hidden])) #air{bottom:28%;top:auto}
+#box a.classic{display:block;padding:1em 0;color:var(--ice);text-decoration:underline}
+#rack{gap:12px;max-width:320px}
+#rack .swatch{width:54px;height:54px}
+@media(max-width:900px){
+  #homeMain nav{width:86%}
+  #home .sports:has(:nth-child(2):last-child){width:86%}
+  #home nav .pair button.btn{font-size:clamp(1.05rem,3vw,1.5rem)}
+  #taskCount{font-size:.74rem}
+}
+@media(max-aspect-ratio:4/5){
+  #homeMain nav{width:93%;gap:1.15vh}
+  #home .sports:has(:nth-child(2):last-child){width:100%}
+  #home nav .btn{min-height:clamp(40px,6.3vh,67px)}
+  #home nav .pair button.btn{font-size:clamp(1.02rem,2.75vh,1.55rem)}
+  #home nav .primary{min-height:clamp(46px,7.6vh,83px)}
+  #home nav .pair{margin:0 6% 0 -6%}
+  #home nav .btn[data-do=courses]{margin:0 4% 0 -4%}
+  #home nav .versus{margin:0 2% 0 -2%}
+  #targets .goalList{display:grid;gap:6px}
+  #targets .goalLine{font-size:.9rem}
+  #rack{gap:9px;justify-content:center}
+  #rack .swatch{width:min(11vw,46px);height:min(11vw,46px)}
+  #race.touch #split{font-size:1rem;top:13.7%;right:4vw}
+  #race.town.touch #split{top:calc(max(12.5vh + 10px,68px) + clamp(74px,18vmin,127px) + 7px)}
+  #race.town.touch #feed{top:32%}
+  #race.town #feed{max-width:65%}
+  #race.touch #chain{font-size:.99rem;min-width:66px}
+  #race #zones div:first-child small{font-size:.63rem}
+  #box{padding:20px}
+}
+@media(max-height:560px) and (min-aspect-ratio:1/1){
+  #homeMain nav{width:100%;gap:1.15vh}
+  #home nav .btn{min-height:8.4vh;font-size:4.6vh}
+  #home nav .primary{min-height:10vh;font-size:5.3vh}
+  #home nav .pair button.btn{font-size:4.22vh}
+  #taskCount{font-size:3vh}
+  #home .sports:has(:nth-child(2):last-child){width:100%}
+  #courses .subwrap{display:grid;grid-template-rows:auto auto auto auto auto;gap:7px 15px}
+  #courses #cards{grid-row:3/6}
+  #courses .brief{grid-row:2 / 4}
+  #courses #targets{grid-column:2;grid-row:4;margin:0}
+  #courses .row{grid-column:2;grid-row:5}
+  #targets .goalList{display:grid;gap:3px}
+  #targets .goalLine{font-size:.82rem}
+  #rack .swatch{width:38px;height:38px}
+  #rack{max-width:280px;gap:8px}
+  #race #split{top:24%;font-size:1rem}
+  #race.town #split{top:calc(74px + clamp(74px,18vmin,127px))}
+  #race.touch #chain{top:25%}
+  #race:has(#zones:not([hidden])) .instruments{bottom:20%}
+}
+@media(max-width:360px){
+  #home nav .pair button.btn span{display:none}
+  #box{padding:17px}
+  #box .btn{font-size:1.23rem}
+  #box .duelScore{grid-template-columns:1fr}
+}
+.matchCourse,.targetTime{display:flex;align-items:center;justify-content:space-between;background:#05162d;padding:12px 8px;margin:1em 0;border-top:1px solid #6783a85e;border-bottom:1px solid #6783a85e}
+.matchCourse button{width:46px;height:46px;display:grid;place-items:center;color:var(--ice)}
+.matchCourse button:hover{color:var(--yellow)}
+.matchCourse div{text-align:center}
+.matchCourse h3{font-size:clamp(1.48rem,5vw,2rem);margin-bottom:.2em}
+.matchCourse small,.targetTime small{color:var(--ice)}
+.targetTime{flex-wrap:wrap;gap:7px;padding:14px}
+.targetTime b{font:italic 700 clamp(1.48rem,4vh,2.4rem)/1 Race}
+#box .targetTime+p{margin-bottom:1.4em}
+
+#classic{font:italic 700 1.12rem Race,Arial,sans-serif;border:1px solid #ffffff66;border-radius:4px;background:#041b30da;padding:.5rem .75rem;text-transform:uppercase}
+#classic:hover{color:var(--yellow)}
+#stage #home nav .pair button.btn{margin:0}
+#stage #home nav .btn[data-do=courses]{margin:0 7% 0 -7%}
+#stage[data-sport=skate] #courses .card{height:clamp(118px,19.4vh,224px)}
+@media(max-width:600px){
+  #classic{font-size:1rem;padding:.5rem}
+  #stage[data-sport=skate] #courses .card{height:clamp(110px,15vh,143px)}
+  #stage #home nav .btn[data-do=courses]{margin:0 4% 0 -4%}
+}
+@media(max-height:560px) and (min-aspect-ratio:1/1){
+  #stage[data-sport=skate] #courses .card{height:100%}
+}
+
+/* Keep the course action and brand clear as short screens scroll. */
+#homeFoot .earned{white-space:nowrap;flex:none}
+#stage:has(.subpage:not([hidden])) #top::before{content:"";position:absolute;inset:calc(-1 * var(--t)) calc(-1 * var(--x)) -6px;background:#081b36;z-index:-1}
+#courses .subwrap{min-width:0}
+@media(max-aspect-ratio:4/5){
+  #courses .row{position:sticky;bottom:calc(-1 * var(--b));z-index:1;padding:9px 5px max(9px,env(safe-area-inset-bottom));background:#081b36;box-shadow:0 0 0 8px #081b36}
+  #courses .row .btn{padding-inline:.62em}
+  #courses .row .speedmarks{display:none}
+  #courses #ghost{width:100%;order:3;justify-content:center;min-height:38px}
+  #courses #targets{padding-bottom:6px}
+}
+@media(max-width:440px){
+  #trail .trailDiscipline{display:none}
+  #courses #goals span{display:grid;font-size:.84rem}
+}
+@media(max-width:390px){
+  #courses #cards,#courses.nine #cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #courses .card,#courses.nine .card,#stage[data-sport=skate] #courses .card{height:104px}
+  #courses .subhead h2{font-size:1.5rem}
+  #courses #tourStatus{font-size:.68rem;white-space:nowrap}
+  #courses .row{gap:5px}
+  #courses .row .btn{padding-inline:.48em;font-size:1.03rem;min-height:44px}
+}
+@media(max-width:345px){#top .brand img{display:none}}
+#home nav .pair.races{margin:0 3.5% 0 -3.5%}
+#home nav .pair.races button{gap:.35em}
+#home nav .pair.races button.won{color:var(--yellow);border-color:var(--yellow)}
+#home nav .pair.races button.won:hover{color:var(--night)}
+#box .dailyReward{font-weight:700;color:var(--yellow)}
+@media(max-aspect-ratio:4/5){
+  #home nav .pair.races{margin:0 2% 0 -2%}
+  #home nav .pair.races button.btn{font-size:clamp(1.02rem,min(5.3vw,2.6vh),1.5rem)}
+}
