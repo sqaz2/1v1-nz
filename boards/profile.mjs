@@ -1,10 +1,11 @@
 import {tour,suits} from './tour.mjs'
 export const key='1v1.boards.1'
 export function readProfile(raw,reduced=false) {
-  const save={records:{},goals:{},daily:{wins:0,snow:-1,skate:-1},course:0,lastCourse:{},suit:0,sound:true,ghost:true,music:true,reduced,zones:false}
+  const save={graphics:'auto',records:{},goals:{},daily:{wins:0,snow:-1,skate:-1},course:0,lastCourse:{},suit:0,sound:true,ghost:true,music:true,reduced,zones:false}
   let src
   try {src=JSON.parse(raw)} catch {return save}
   if(!src||typeof src!=='object')return save
+  if(['auto','detail','speed','classic'].includes(src.graphics))save.graphics=src.graphics
   for(const field of ['wins','snow','skate']){
     const n=src.daily?.[field]
     if(Number.isSafeInteger(n)&&n>=0)save.daily[field]=n

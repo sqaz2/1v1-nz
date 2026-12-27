@@ -22,6 +22,27 @@ A scored solo finish saves new goals even if the player missed their personal be
 | Slalom | Most gates, then lower time | Gates |
 | Park or street | Highest banked score, with equal scores tying | Points |
 
+## Milestone 2 · Real-time 3D
+
+Both games and the locker now share an articulated rider rig. The three-dimensional course uses the same metres, obstacles and simulation ticks as the saved rides. Changing resolution or switching graphics does not change the inputs, physics or replay format. The existing canvas view is still available.
+
+| Graphics choice | Behaviour |
+| --- | --- |
+| Auto | Adjust render resolution to measured frame intervals, leaving the HUD at screen resolution |
+| Detail | Spend up to 2.2 million pixels per frame for close-ups and larger screens |
+| Speed | Use about 315,000 pixels and a lighter shadow filter on the software path |
+| Classic 2D | Use the previous Apex Tour canvas renderer with current progress and controls |
+
+Open **Pause → Graphics** or **How to ride → Graphics**. The choice follows the player between sports on this browser. Frostline Classic remains an independent six-course game with its own save.
+
+### Rendering and maintenance
+
+- `boards/studio.mjs` controls camera tracking, weather, resolution and composition. `boards/athlete.mjs` handles the two boards, clipping of clothing layers, weight shifts, skate push, tricks and the locker. `boards/terrain.mjs` and `boards/district.mjs` draw venues from the gameplay definitions.
+- `boards/mesh.mjs` writes interleaved vertices into fixed WebAssembly memory. The WebGL 2 path uses a depth texture for shadows. If hardware acceleration is unavailable, the software path in `tools/boards/raster.c` draws the same geometry and textures. Losing WebAssembly or a critical asset falls back to the previous canvas view. Both renderers use local assets. See [material credits](../boards/materials/README.md).
+- Regenerate the checked-in rasterizer from the repository root with `sh tools/boards/build.sh` and Zig 0.14.1. Use `ZIG=/path/to/zig` to select a specific binary. No compiler or package install is needed at runtime.
+- Run `npm run test:boards` after geometry, renderer or simulation changes. The checks include clipping, depth ordering, buffer limits across every course, joint positions, both ramp directions, bank-turn obstructions and saved graphics preferences.
+- For visual QA, compare a Pine Ridge race, a Crown Falls grab, a Ross Plaza kickflip and a Lantern Pier transfer with WebGL 2 enabled and disabled. Test a bank turn next to a shop, the rotating locker, pause and quality changes in portrait and landscape. Verify full runs on physical phones before claiming a device frame rate.
+
 ## Working agreements
 
 - Keep left-thumb steering relative to the start of a drag. Preserve each finger's role when it crosses the centre line. Test a steer and a trick together. The right thumb handles jump, boost, brake and aerial tricks. Keep Frostline's alternate sliding zones in **How to ride** and Pause.

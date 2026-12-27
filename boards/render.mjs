@@ -1,3 +1,4 @@
+import {Studio} from './studio.mjs'
 import {height,centre,bend,bank,rand,clip,mix,ghostAt,altitude} from './tour.mjs'
 import {surface,lightPass,softShadow,sparks} from './light.mjs'
 import {Plaza} from './town.mjs'
@@ -62,6 +63,8 @@ function drawBoarder(g,x,y,h,r,suit,t,me){
 export class View{
   constructor(canvas){
     this.el=canvas;this.g=canvas.getContext('2d',{alpha:false})
+    this.studio=new Studio()
+    this.graphics='auto'
     this.budget=1960000;this.resize()
     this.spray=[]
   }
@@ -72,6 +75,7 @@ export class View{
     this.g.setTransform(this.el.width/w,0,0,this.el.height/h,0,0)
   }
   course(s){
+    this.studio.course(s)
     this.town=s.c.town?new Plaza(s):null
     this.env=s.c.town?[]:populate(s.id).concat(s.obs).sort((a,b)=>b.z-a.z)
     this.slow=0;this.lastFrame=null;this.spray=[];this.last=-1;this.heading=0;this.cameraX=0
@@ -87,6 +91,7 @@ export class View{
     // Respond during the countdown too, before the player needs to steer.
     const interval=this.lastFrame===null?0:clock-this.lastFrame
     this.lastFrame=clock
+    if(this.studio.draw(this,s,clock,suit,trace,dt,less,interval))return
     if(interval>.039)this.slow++
     else this.slow=max(0,this.slow-.29)
     if(this.slow>=12&&this.budget>600000){

@@ -163,3 +163,6 @@
   #home nav .pair.races{margin:0 2% 0 -2%}
   #home nav .pair.races button.btn{font-size:clamp(1.02rem,min(5.3vw,2.6vh),1.5rem)}
 }
+.check.graphics{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.check.graphics select{color:#fbfcff;background:#172d46;border:1px solid #a5c7dd88;border-radius:5px;font:inherit;padding:6px 14px;min-height:37px}
+.check.graphics select:focus-visible{outline:2px solid #d6ff22;outline-offset:2px}

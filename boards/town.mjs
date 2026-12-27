@@ -446,6 +446,11 @@ export class Plaza{
     if(!less&&s.rail)sparks(g,p[0],p[1],k,t)
     let sunX=(1216/2048-off)*sw
     lightPass(g,W,H,s,sunX<-.27*W?sunX+sw:sunX,c.map<5)
+    mapInset(g,W,H,s,ghost)
+  }
+}
+export function mapInset(g,W,H,s,ghost){
+    const c=s.c
     // An always north-up inset makes the five collectible spots navigable.
     const size=clip(min(W,H)*.18,74,127),mx=W-size*.5-W*.033,my=max(H*.125+10,68)+size/2
     g.save();g.translate(mx,my)
@@ -468,5 +473,4 @@ export class Plaza{
     g.translate(mapX(s.x),mapY(s.z));g.rotate(s.heading)
     path(g,lime,[[0,-7],[5,5],[0,3],[-5,5]])
     g.restore()
-  }
 }

@@ -63,6 +63,8 @@ function persist(){
 let msgTimer
 function notify(t){$('notice').textContent=t;clearTimeout(msgTimer);msgTimer=setTimeout(()=>$('notice').textContent='',2700)}
 let view=new View($('slope')),state='home',under='home',s,selected=save.course,kit=save.suit
+view.graphics=save.graphics
+view.studio.prepare(tour[selected].gear)
 let time=0,delta=0,lag=0,prev=performance.now(),count=0,feedUntil=0,coachUntil=0,currentPad=null
 let sceneAngle=.46,touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
 let pressed=new Set(),edge={},pad={},lastPad={},ghost=null
@@ -75,6 +77,7 @@ const sportOf=()=>sports.find(sp=>sp.id===tour[selected].gear)
 const group=()=>tour.filter(c=>c.gear===tour[selected].gear)
 let travelMemory=save.lastCourse||{}
 function bindSports(){
+  view.studio.prepare(tour[selected].gear)
   const sp=sportOf(),town=tour[selected].town
   $('stage').dataset.sport=sp.id
   $('classic').hidden=sp.id!=='snow'||state!=='home'
@@ -201,6 +204,7 @@ function drawLocker(){
   g.clearRect(0,0,w,h);g.fillStyle='#0610208a';g.beginPath()
   g.ellipse(w/2,h/2+scale*.89,scale*.98,scale*.13,0,0,Math.PI*2);g.fill()
   if(!save.reduced&&drag===null)sceneAngle+=delta*.43
+  if(save.graphics!=='classic'&&view.studio.model(g,w,h,tour[selected].gear,kit,sceneAngle))return
   rider(g,w/2,h/2+scale*.87,scale,{gear:tour[selected].gear},kit,time*.42,sceneAngle)
 }
 function dialog(page,html){
@@ -243,9 +247,17 @@ function guide(){
 function checks(){
   const options=[['music','Music during runs'],['reduced','Reduce motion']]
   if(tour[selected].gear==='snow')options.push(['zones','Use Frostline sliding touch zones'])
-  return options.map(([k,t])=>'<label class="check"><input data-option="'+k+'" type="checkbox" '+(save[k]?'checked':'')+'>'+t+'</label>').join('')
+  const graphics='<label class="check graphics">Graphics<select aria-label="Graphics" data-option="graphics">'+
+    [['auto','Auto'],['detail','Detail'],['speed','Speed'],['classic','Classic 2D']].map(([v,t])=>'<option value="'+v+'" '+(save.graphics===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+  return graphics+options.map(([k,t])=>'<label class="check"><input data-option="'+k+'" type="checkbox" '+(save[k]?'checked':'')+'>'+t+'</label>').join('')
 }
-document.addEventListener('change',e=>{let k=e.target.dataset.option;if(k){save[k]=e.target.checked;persist()
+document.addEventListener('change',e=>{let k=e.target.dataset.option;if(k){
+  if(k==='graphics'){
+    save.graphics=view.graphics=e.target.value;persist()
+    if(s&&state==='pause')view.draw(s,time,save.suit,ghost,save.reduced)
+    return
+  }
+  save[k]=e.target.checked;persist()
   if(k==='zones'){
     if(state==='guide'){if(under==='pause')setLayout(tour[selected]);state=under;guide()}
     else if(s)setLayout(s.c)
