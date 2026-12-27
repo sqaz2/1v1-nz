@@ -1,4 +1,5 @@
-import {contacts,solids,canLock,paintWall,transition,bowlAir,redirect} from './contact.mjs'
+import {contacts,solids,canLock,paintWall,transition,bowlAir,redirect,rollOut} from './contact.mjs'
+import {dynamics,startSpill,stepSpill} from './spills.mjs'
 import {newMotion,flightTime,arc,movement,moveFree,lineUp,catchRail,grind,followCurve,depart,deflect,finishMotion,groundRamp} from './skating.mjs'
 import {initHeights,portTick,portLanding,portRail} from './heights.mjs'
 import {traffic,initDistrict,landedLine,railLine,streetTick} from './breakwater.mjs'
@@ -121,18 +122,26 @@ export function create(id,free=false,legacy=false){
     trace:[],bots:(c.pace||[]).map((pace,i)=>({pace,x:[-3.4,3.5,0][i],z:[3,2,6][i],v:6,lean:0,air:0,vy:0,
         name:['Rio','Kai','Sol'][i],suit:[3,2,1][i],lane:[-3.4,3.5,0][i]}))}
   if(c.town&&legacy!==true)state.flow=newMotion()
-  if(c.town&&!legacy)state.contact=contacts()
+  if(c.town&&(!legacy||legacy==='ride3.'))state.contact=contacts()
+  if(c.town&&!legacy)state.dynamics=dynamics()
   if(c.map===13||c.map===14)initDistrict(state)
   if(c.map===14)initHeights(state)
   return state
 }
 const emit=(s,kind,label='',detail='')=>s.events.push({kind,label,detail})
-function bail(s,reason){
+function bail(s,reason,down=0){
+  const spill=s.dynamics&&startSpill(s,down,altitude(s))
   if(s.flow)Object.assign(s.flow,newMotion())
   s.impact=clip(s.v/14,.35,1);s.takeoff=null
   s.stall=0;s.exitTrick=false;s.skills.gateRun=0
   s.railStyle=0;s.queue=null;s.transfer=false;s.link=0;s.fall=1.02; s.v*=.39;s.dx*=.2;s.air=s.vy=s.combo=s.flip=s.spin=s.hold=s.burst=0
   s.weight=s.sway=s.manual=s.balance=s.style=0;s.move='';s.manualLock=true;s.rail=s.turn=null;s.tricks=[];s.grabbing=false;s.crashes++;s.boosting=false
+  if(spill){
+    spill.reason=reason
+    s.fall=spill.duration;s.impact=spill.severity
+    s.v=Math.hypot(spill.vx,spill.vz)
+    s.angleSpeed=s.lean=s.turnBack=0
+  }
   emit(s,'crash','Wipeout',reason)
 }
 function launch(s,power,kind,height=0){
@@ -239,10 +248,11 @@ function airStep(s,k,dt){
       s.flow.vert=null;s.flow.autoExit=false
       if(lip)s.flow.approach=Math.max(0,.082-s.lastFloor)
     }
-    s.landingTime=s.t;s.impact=clip(-s.vy/13,.25,1)
+    const down=-s.vy
+    s.landingTime=s.t;s.impact=clip(down/13,.25,1)
     s.air=s.vy=s.spin=s.flip=s.style=0;s.move='';s.queue=null;s.grabbing=false
     if(s.turn){
-      if(s.turn.phase<(modern?.78:.83)&&s.turn.phase>.13){bail(s,'Start the rotation earlier');return}
+      if(s.turn.phase<(modern?.78:.83)&&s.turn.phase>.13){bail(s,'Start the rotation earlier',down);return}
       if(s.turn.phase>=(modern?.78:.83))s.tricks.push(s.turn.move||s.turn.type)
       s.turn=null
     }
@@ -319,6 +329,14 @@ export function advance(s,k={}){
   if(s.done)return
   let dt=step,c=s.c,dir=clip(k.dir||0,-1,1),old=s.z,ox=s.x
   s.t+=dt;s.tick++
+  if(s.dynamics){
+    const d=s.dynamics
+    if(d.tracks.length&&s.t-d.tracks[0].time>15)d.tracks.shift()
+    if(d.spill){
+      stepSpill(s,k,dt)
+      finishTownTick(s);return
+    }
+  }
   if(s.flow){
     const f=s.flow
     if(s.contact)f.onBar=null
@@ -336,7 +354,8 @@ export function advance(s,k={}){
   }
   if(!s.manual&&!s.rail&&!(s.flow&&s.air&&s.link>0))s.link=Math.max(0,s.link-dt)
   if(s.link===0)s.combo=0
-  balance(s,k,dt,dir)
+  if(!s.dynamics?.wall)balance(s,k,dt,dir)
+  if(s.dynamics?.spill){finishTownTick(s);return}
   // Shift the hips and unweight the front wheel or nose before the torso follows.
   s.weight=mix(s.weight,s.manual?1:0,dt*(s.manual?18:14))
   s.sway=mix(s.sway,s.manual?s.balance:0,dt*12)
@@ -411,6 +430,7 @@ export function advance(s,k={}){
 const trickNames=['',...new Set(Object.values(moves).flat().concat(doubles).map(([name])=>name))]
 export function altitude(s){
   if(s.displayHeight!==undefined)return s.displayHeight
+  if(s.dynamics?.spill)return s.dynamics.spill.lift
   if(s.flow){
     if(s.air)return s.air
     if(s.rail)return s.flow.railHeight
@@ -502,7 +522,7 @@ function finishTownTick(s){
   const c=s.c
   // Visual phases use distance and time, independent of renderer frame rate.
   if(!s.air&&!s.rail&&!s.fall)s.wheel=((s.wheel||0)+s.v*step/.037)%(Math.PI*2)
-  if(s.fall||s.air||s.rail||s.manual||s.stall)s.push=0
+  if(s.fall||s.air||s.rail||s.manual||s.stall||s.dynamics?.wall)s.push=0
   else if(s.push||s.t<.3||s.boosting||s.v<c.base*.67){
     const next=(s.push||0)+step*(s.boosting?1.47:1.17)
     s.push=next>=1?0:next
@@ -519,17 +539,23 @@ function rideTown(s,k,dt,dir){
   if(s.stall>0){
     s.stall=Math.max(0,s.stall-dt)
     if(k.jump||s.stall<=0){
-      s.stall=0;s.heading=s.stallHeading+Math.PI;s.v=c.base*.78
+      const exit=s.stallHeading+Math.PI
+      s.stall=0
+      if(s.dynamics)redirect(s,exit,.31)
+      else s.heading=exit
+      s.v=c.base*.78
       s.skills.stalls=(s.skills.stalls||0)+1
       reward(s,360,s.stallName)
-      if(flow){flow.grindYaw=flow.impactYaw=-Math.PI;flow.rebound=.31}
+      if(flow&&!s.dynamics){flow.grindYaw=flow.impactYaw=-Math.PI;flow.rebound=.31}
       if(k.jump){launch(s,9.4,'bank',.13);s.lip=.13}
     }
     finishTownTick(s);return
   }
-  findCoping(s,k)
+  const planting=s.dynamics?.wall
+  if(!planting)findCoping(s,k)
   s.fall=Math.max(0,s.fall-dt);s.burst=Math.max(0,s.burst-dt)
-  if(flow){
+  if(planting)rollOut(s,k,dir,dt)
+  else if(flow){
     if(k.reverse&&flow.landingTurn>0&&!s.rail&&!s.air&&!s.fall&&!s.turnBack){
       flow.landingTurn=0
       reward(s,175,'Revert')
@@ -559,7 +585,7 @@ function rideTown(s,k,dt,dir){
       let f=Math.min(dt,s.turnBack);s.heading+=s.turnDir*f*Math.PI/.42;s.turnBack-=f
     }else if(!s.rail)s.heading+=s.angleSpeed*dt
   }
-  if(s.contact)flow.plant=Math.max(0,(flow.plant||0)-dt)
+  if(s.contact&&!planting)flow.plant=Math.max(0,(flow.plant||0)-dt)
   if(s.rail?.curve){
     stepCurve(s,dt)
     if(flow)followCurve(s,dt)
@@ -606,14 +632,20 @@ function rideTown(s,k,dt,dir){
   }else if(flow){
     if(s.contact&&flow.vert)bowlAir(s,dt,dir,k.manual)
     else moveFree(s,dt)
-    lineUp(s,dir,dt)
+    if(!planting)lineUp(s,dir,dt)
     if(s.contact)solids(s,oldX,oldZ,dir)
+    if(s.dynamics?.collision){
+      bail(s,s.dynamics.collision.kind+' impact · Jump earlier')
+      finishTownTick(s);return
+    }
   }else{
     s.x+=Math.sin(s.heading)*s.v*dt;s.z+=Math.cos(s.heading)*s.v*dt
   }
   if(!s.fall){
     const vert=s.contact&&transition(s,oldX,oldZ,k)
-    if(vert){
+    if(planting&&k.jump&&!s.air){
+      launch(s,8.95,'bank',.09)
+    }else if(vert){
       launch(s,vert,'bank',.035)
       emit(s,'kicker',k.jump?'High air':'Pool air','Hold balance to catch the rim')
     }else if(s.contact&&s.departed===s.t&&!k.jump&&!k.brake){
@@ -637,6 +669,7 @@ function rideTown(s,k,dt,dir){
     }
     else if(s.air)airStep(s,k,dt)
   }
+  if(s.dynamics?.spill){finishTownTick(s);return}
   for(let o of s.obs){
     let x=s.x-o.x,z=s.z-o.z
     const reach=Math.max(17,o.length/2+o.r)
@@ -680,7 +713,7 @@ function rideTown(s,k,dt,dir){
       if(!s.fall&&Math.abs(s.x-x)<1.04&&Math.abs(s.z-z)<2.04)bail(s,'Traffic · jump or use the pavement')
     })
   }
-  bankTricks(s,k,oldX,oldZ)
+  if(!s.dynamics?.wall)bankTricks(s,k,oldX,oldZ)
   // A glancing approach to a storefront keeps you moving along the bank.
   let bankX=false,bankZ=false,block=-1
   for(let b of s.blocks){
@@ -700,6 +733,7 @@ function rideTown(s,k,dt,dir){
       if(s.contact){
         const axis=wallX||bankX?'x':'z'
         s.x=clip(s.x,3.01-c.w,c.w-3.01);s.z=clip(s.z,3.01-c.length/2,c.length/2-3.01)
+        if(s.dynamics&&s.stall){finishTownTick(s);return}
         const mark=paintWall(s,block,axis,dir,k)
         if(mark){
           if(mark.hop&&!s.air)launch(s,9.65,'bank',.028)

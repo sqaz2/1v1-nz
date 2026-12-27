@@ -1,4 +1,5 @@
 import {flatPaint} from './paint.mjs'
+import {skidCanvas} from './skids.mjs'
 import {currentStamp,stamps,crossingGuide,pinRoute} from './heights.mjs'
 import {chaseYaw} from './presentation.mjs'
 import {targetSpot,traffic,bendPoints} from './breakwater.mjs'
@@ -495,6 +496,7 @@ export class Plaza{
         }
       }
     }
+    if(s.dynamics?.tracks.length)skidCanvas(g,s,P)
     if(s.contact?.marks.length)flatPaint(g,s,P,less)
     let ghost=ghostAt(trace,s.t)
     if(ghost){
@@ -510,7 +512,12 @@ export class Plaza{
     softShadow(g,x,y,k,alt,-.08)
     if(!s.air)disk(g,x,y,k*.48,'#14213344',.09*k)
     let p=P(s.x,s.z,alt)
-    drawBoarder(g,p[0],p[1],k,s,suit,t,true)
+    if(s.dynamics?.spill){
+      const b=s.dynamics.spill.deck
+      const deck=P(b.x,b.z,b.y-groundY(c,b.x,b.z))
+      if(deck[3]>.65)rider(g,deck[0],deck[1],deck[2],{c,deckOnly:true,flip:b.pitch},suit,t,1.02+angle-b.yaw)
+      rider(g,p[0],p[1],k,s,suit,t,1.02+angle-s.heading)
+    }else drawBoarder(g,p[0],p[1],k,s,suit,t,true)
     if(!less&&s.rail)sparks(g,p[0],p[1],k,t)
     let sunX=(1216/2048-off)*sw
     lightPass(g,W,H,s,sunX<-.27*W?sunX+sw:sunX,c.map<5)

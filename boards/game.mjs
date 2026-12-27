@@ -18,7 +18,8 @@ import {tour,endRide,create,suits,advance,step,clock,clip,airtime,value,badges,o
 import {View} from './render.mjs'
 import {mountain,panorama} from './scenery.mjs'
 import {rider} from './rider.mjs'
-import {audio,cue,play} from './sound.mjs'
+import {audio,cue,play,reaction} from './sound.mjs'
+import {canBrace} from './spills.mjs'
 mount()
 const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)]
 const glyphs={
@@ -253,7 +254,7 @@ function guide(){
   )
   if(c.town&&(under!=='pause'||s?.contact))rows.push(
     ['Wall stamp','Ride into a wall at speed to paint Call Me Daddy. Steer to pick the exit. Jump into the wall to kick away. A new section adds 320 base points.'],
-    ['Rail exit','Tap jump to pop off a grind. Ride off the end for a smaller hop. Steer along the rail or jump over it from the side. Enter a ramp from its low end.']
+    ['Rail exit','Tap jump to pop off a grind. Ride off the end for a smaller hop. Line up with the rail or jump over it from the side. Enter a ramp from its low end.']
   )
   if(c.map>=10)rows.push(['Lip stall','Swipe down to brake just before you reach the upper edge of a bank. Jump to pop out, or let the board roll back in.'])
   if(c.map===14)rows.push(['Last Sailing','Open Breakwater to race five rivals. Earn two qualifying wins to open the finals. Pause a free ride or score run to pin a line.'])
@@ -271,11 +272,20 @@ function guide(){
   if(isBoard(c))rows.push(['1v1 duel','Pass the device or copy a challenge link after a run. The blue ghost replays the first rider. '+rule(c)],['Career','Finish solo runs to keep goals and earn special kits. Jump off after grinding 2 m and land a trick for a rail exit bonus.'])
   if(touch)rows.push(keys)
   else rows.unshift(keys)
+  if(c.town&&(under!=='pause'||s?.dynamics)){
+    rows.unshift(
+      ['Wall exit','Steer left or right as the stamp appears. Brake for a longer hold. Jump becomes Kick on the wall. Tap it to launch.'],
+      ['Brace','The rider reaches out automatically. Tap Brace in the first half second of a fall to shorten the slide. On keyboard press Space, on a gamepad press A.'],
+      ['Hard hit','A square hit against the side of a rail or ramp at 60 km/h can throw you. Brake early, jump over it or turn to skim along the side.'],
+      ['Jump button','The round button changes with the move. Jump on the ground, Pop on a rail and Style in the air. Tap just before landing to jump again.']
+    )
+  }
   if(currentPad)rows.unshift(['Gamepad','Stick to steer, A to jump or spin, B to flip, X for style, Y to turn back, RT to boost, LT to brake.'])
   dialog('guide',closeBtn+'<small>'+sportOf().name+'</small><h2 id="dialogTitle">How to ride</h2><div class="guide">'+rows.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'+checks()+button('back','Got it',true))
 }
 function checks(){
   const options=[['music','Music during runs'],['reduced','Reduce motion']]
+  if(tour[selected].town)options.push(['voices','Wipeout voices'],['blood','Cuts and blood streaks'])
   if(tour[selected].gear==='snow')options.push(['zones','Use Frostline sliding touch zones'])
   const graphics='<label class="check graphics">Graphics<select aria-label="Graphics" data-option="graphics">'+
     [['auto','Auto'],['detail','Detail'],['speed','Speed'],['classic','Classic 2D']].map(([v,t])=>'<option value="'+v+'" '+(save.graphics===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
@@ -288,6 +298,11 @@ document.addEventListener('change',e=>{let k=e.target.dataset.option;if(k){
     return
   }
   save[k]=e.target.checked;persist()
+  if(k==='blood'&&s?.dynamics){
+    s.dynamics.blood=save.blood
+    if(!save.blood)s.dynamics.tracks.length=0
+    if(state==='pause')view.draw(s,time,save.suit,ghost,save.reduced)
+  }
   if(k==='zones'){
     if(state==='guide'){if(under==='pause')setLayout(tour[selected]);state=under;guide()}
     else if(s)setLayout(s.c)
@@ -343,6 +358,8 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   const legacy=duel&&vs?.legacy||false
   selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist();s=create(i,free,legacy)
   s.duel=duel;restorePaint(s,storage);s.day=session?.day??utcDay()
+  if(s.dynamics)s.dynamics.blood=save.blood
+  setText('quote','')
   if(session)beginSession(s,session)
   if(s.port&&free&&!session&&races[scout]){
     const r=races[scout]
@@ -361,6 +378,7 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   $('split').hidden=!duel
   $('race').classList.toggle('duel',duel)
   audio(save.sound);show('run')
+  if(s.dynamics&&save.sound&&save.voices)reaction(s,true)
   view.resize();view.course(s);count=session?.kind==='spot'||s.port?.order?1.12:2.35;lag=0;feedUntil=0;wasAir=null
   $('course').textContent=session?.kind==='drill'?stamps[session.id].name:s.port?.rival?'vs '+s.port.rival.name:session?.kind==='cup'?'Heat '+(session.round+1)+' / 3':s.c.name
   $('race').classList.toggle('town',!!s.c.town)
@@ -486,7 +504,7 @@ function handoff(first,fromLink=false){
   remote=fromLink
   const c=tour[first.id]
   const title=fromLink?'Beat this run':'Pass it over'
-  const sub=first.legacy==='ride2.'?'Previous handling · Friend’s ghost':first.legacy?'Original handling · Friend’s ghost':fromLink?'A friend’s ghost':'Rider 1'
+  const sub=typeof first.legacy==='string'?'Previous handling · Friend’s ghost':first.legacy?'Original handling · Friend’s ghost':fromLink?'A friend’s ghost':'Rider 1'
   dialog('handoff','<small>'+c.name+' / '+c.sport+'</small><h2 id="dialogTitle">'+title+'</h2>'+
     '<div class="targetTime"><small>'+sub+'</small><b>'+resultLabel(first)+'</b></div>'+
     '<p>'+rule(c)+' Follow the blue ghost or find your own line.</p>'+
@@ -586,7 +604,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{if(e.target.dataset.option==='sound'){audio(save.sound);soundIcon()}})
 function event(e){
   if(e.kind==='stamp')savePaint(s,storage)
-  if(save.sound)cue(e.kind,s)
+  if(save.sound)cue(e.kind,s,e.force)
   if(e.kind==='end'){results();return}
   if(s.lines&&!s.session&&s.target!==undefined&&has(s.lines.mask,s.target))delete s.target
   if(e.kind==='land'||e.kind==='crash'||e.kind==='trick')view.burst(s,e.kind==='crash'?45:24)
@@ -602,6 +620,9 @@ function event(e){
     $('feed').classList.toggle('stamp',e.kind==='stamp')
     $('feed').classList.toggle('bad',bad)
     $('extra').textContent=e.detail;feedUntil=s.t+(bad?1.1:e.kind==='gate'?.62:1.14)
+    if(s.dynamics&&e.kind==='stamp'){
+      setText('extra','Steer to exit · Brake to hold'+(s.air?'':touch?' · Tap Kick':' · Jump to kick off'))
+    }
     if(touch&&navigator.vibrate&&!save.reduced)navigator.vibrate(bad?55:13)
   }
 }
@@ -647,9 +668,15 @@ function updateHUD(){
   if(s.t>feedUntil&&!$('feed').hidden)$('feed').hidden=true
   if(s.t>coachUntil&&$('coach').textContent)$('coach').textContent=''
   const air=s.air>0
-  $('popKey').hidden=!(s.contact&&touch&&!currentPad&&count<=0)
+  const spill=s.dynamics?.spill,brace=canBrace(spill)
+  if(spill&&!spill.braced&&$('event').textContent==='Wipeout'){
+    setText('extra',brace?(currentPad?'A to brace':touch?'Tap Brace now':'Space to brace'):spill.reason)
+  }
+  $('popKey').hidden=!(s.contact&&touch&&!currentPad&&count<=0&&(!spill||brace))
   if(!$('popKey').hidden){
-    setText('popLabel',air&&!latePop(s)?'Style':s.rail?'Pop':'Jump')
+    $('popKey').classList.toggle('brace',brace)
+    if(brace)$('popKey').style.setProperty('--time',(100-spill.age/.46*100)+'%')
+    setText('popLabel',brace?'Brace':air&&!latePop(s)?'Style':s.rail?'Pop':s.dynamics?.wall?'Kick':'Jump')
   }
   if(air!==wasAir||!!s.rail!==wasRail){
     wasRail=!!s.rail
@@ -718,7 +745,7 @@ function latePop(s){
   return s.flow.autoExit&&s.flow.grace>0||airtime(s)<.128
 }
 function pressPop(){
-  if(state!=='run'||!s.contact||count>0||s.fall)return
+  if(state!=='run'||!s.contact||count>0||s.fall&&!canBrace(s.dynamics?.spill))return
   if(s.air&&!latePop(s))edge.trick=true
   else edge.jump=true
   hintsActive=false;$('hints').hidden=true;coach('',0)
@@ -813,6 +840,7 @@ function frame(now){
     view.draw(between(s,previousFrame,lag),time,save.suit,ghost,save.reduced)
     updateHUD()
     play(save.sound&&state==='run'&&!count?s:null,save.music)
+    setText('quote',reaction(s,save.sound&&save.voices&&state==='run'&&!count))
   }
   requestAnimationFrame(frame)
 }
@@ -822,6 +850,7 @@ function openChallenge(){
     const run=replay(location.hash.slice(1))
     if(tour[run.id].town&&location.hash.startsWith('#ride1.'))run.legacy=true
     if(location.hash.startsWith('#ride2.'))run.legacy='ride2.'
+    if(location.hash.startsWith('#ride3.'))run.legacy='ride3.'
     selected=run.id;show('home')
     handoff(run,true)
   }catch{notify('That run link is incomplete or from a different game version.')}

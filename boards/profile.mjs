@@ -2,7 +2,7 @@ import {readCircuit} from "./circuit.mjs"
 import {tour,suits} from './tour.mjs'
 export const key='1v1.boards.1'
 export function readProfile(raw,reduced=false) {
-  const save={circuit:readCircuit(),graphics:'auto',rider:0,records:{},goals:{},daily:{wins:0,snow:-1,skate:-1},course:0,lastCourse:{},suit:0,sound:true,ghost:true,music:true,reduced,zones:false}
+  const save={circuit:readCircuit(),graphics:'auto',rider:0,records:{},goals:{},daily:{wins:0,snow:-1,skate:-1},course:0,lastCourse:{},suit:0,sound:true,ghost:true,music:true,reduced,zones:false,blood:true,voices:true}
   let src
   try {src=JSON.parse(raw)} catch {return save}
   if(!src||typeof src!=='object')return save
@@ -12,7 +12,7 @@ export function readProfile(raw,reduced=false) {
     const n=src.daily?.[field]
     if(Number.isSafeInteger(n)&&n>=0)save.daily[field]=n
   }
-  for(const flag of ['sound','ghost','music','reduced','zones'])if(typeof src[flag]==='boolean')save[flag]=src[flag]
+  for(const flag of ['sound','ghost','music','reduced','zones','blood','voices'])if(typeof src[flag]==='boolean')save[flag]=src[flag]
   if(src.rider===1)save.rider=1
   if(Number.isInteger(src.suit)&&suits[src.suit])save.suit=src.suit
   if(Number.isInteger(src.course)&&tour[src.course])save.course=src.course

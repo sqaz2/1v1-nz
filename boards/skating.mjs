@@ -93,7 +93,7 @@ export function movement(s,k,dt,dir){
   return dir
 }
 export function moveFree(s,dt){
-  const a=s.heading+s.flow.slip
+  const a=s.dynamics?.wall?.exit??(s.heading+s.flow.slip)
   const d=s.v*dt,x=sin(a)*d,z=cos(a)*d
   let u=1
   if(!s.air&&s.c.map===10){
@@ -194,6 +194,7 @@ export function depart(s,dir,pop){
 // Keep the tangential component on a scrape. A direct hit turns the rider
 // back down the line. Only a bank with real height can kick the rider up.
 export function deflect(s,blockX,blockZ){
+  if(s.dynamics?.wall){s.dynamics.wall=null;s.flow.plant=0}
   const f=s.flow
   const x=sin(s.heading),z=cos(s.heading)
   const normal=blockX&&blockZ?1:abs(blockX?x:z)

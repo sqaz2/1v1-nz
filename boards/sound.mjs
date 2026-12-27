@@ -1,4 +1,6 @@
 // Original sequenced drum and bass loop plus board, wind and event sounds.
+import {Reactions} from './banter.mjs'
+const reactions=new Reactions()
 let ctx,master,noise,wind,edge,next,beat=0
 function bed(filter,freq){
   let source=ctx.createBufferSource(),g=ctx.createGain(),f=ctx.createBiquadFilter()
@@ -8,6 +10,7 @@ function bed(filter,freq){
 }
 export function audio(on){
   try{
+    if(!on)reactions.stop()
     if(!ctx&&on){
       ctx=new (window.AudioContext||window.webkitAudioContext)()
       master=ctx.createGain();master.connect(ctx.destination)
@@ -34,8 +37,27 @@ function hit(freq,dur,vol,delay=0){
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
   src.connect(f).connect(g).connect(master);src.start(t);src.stop(t+dur)
 }
-export function cue(type,s){
+export function cue(type,s,force=0){
   if(!ctx)return
+  if(s?.dynamics){
+    if(type==='crash'){hit(790,.092,.28);hit(3300,.093,.17,.046);return}
+    if(type==='clatter'){
+      hit(1360,.086,.28+.47*force);hit(3200,.056,.24,.027)
+      note(237,.082,.13*force,'triangle',98)
+      return
+    }
+    if(type==='slap'){
+      hit(536,.14,.28+.47*force);hit(1210,.084,.41,.044)
+      return
+    }
+    if(type==='thud'){
+      hit(219,.25,.67+.54*force);hit(783,.15,.18+.4*force,.01)
+      note(119,.18+.16*force,.16+.4*force,'sine',38)
+      if(force>.65)hit(1900,.44,.37,.07)
+      return
+    }
+    if(type==='brace'){hit(1304,.16,.26);return}
+  }
   if(s?.flow){
     if(type==='stamp'){hit(275,.12,.54);hit(3510,.32,.45,.016);hit(5340,.22,.24,.076);return}
     if(type==='scrape'){hit(960,.18,.29);hit(2810,.14,.2);return}
@@ -59,11 +81,15 @@ export function cue(type,s){
   if(type==='end')[370,554,660,740,1108].forEach((n,i)=>note(n,.65,.23,'triangle',0,i*.098))
   if(type==='click')note(640,.1,.15,'triangle',1000)
 }
+export function reaction(s,enabled){
+  return ctx?reactions.play(ctx,master,enabled?s:null)||'':''
+}
 export function play(s,music){
   if(!ctx||!edge)return
+  if(!s)reactions.play(ctx,master,null)
   const now=ctx.currentTime
   wind.gain.setTargetAtTime(s?s.v*.006:0,now,.12)
-  const friction=s?.flow?s.rail?.16:s.v*.0017+Math.abs(s.lean)*.025+Math.abs(s.flow.skid)*.14:s?s.v*.0009+Math.abs(s.lean)*.055:0
+  const friction=s?.dynamics?.spill?.hit?Math.min(.26,s.v*.018):s?.flow?s.rail?.16:s.v*.0017+Math.abs(s.lean)*.025+Math.abs(s.flow.skid)*.14:s?s.v*.0009+Math.abs(s.lean)*.055:0
   edge.gain.setTargetAtTime(s&&!s.air?friction:0,now,s?.flow?.036:.08)
   if(!s||!music)return
   let bpm=({snow:160,skate:94})[s.c.gear]+(s.id%3)*3

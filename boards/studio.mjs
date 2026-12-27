@@ -5,7 +5,8 @@ import {boardYaw,chaseYaw} from './presentation.mjs'
 import {height,bank,bend,clip,mix,altitude,ghostAt,rand} from './tour.mjs'
 import {accelerator} from './gpu.mjs'
 import {Mesh,GHOST,STATIC,CONTACT} from './mesh.mjs'
-import {athlete} from './athlete.mjs'
+import {athlete,looseDeck} from './athlete.mjs'
+import {skidMesh} from './skids.mjs'
 import {features,approach,alpine,chaseLift} from './terrain.mjs'
 import {district} from './district.mjs'
 import {loadMaterials} from './materials.mjs'
@@ -159,7 +160,7 @@ export class Studio{
   course(s){
     this.prepare(s.c.gear)
     this.budget=this.gpu?1490000:590000;this.slow=0;this.quick=0;this.yaw=s.heading
-    this.alt=0;this.compression=0;this.lastAlt=0;this.lift=0;this.pull=0
+    this.alt=0;this.compression=0;this.lastAlt=0;this.lift=0;this.pull=0;this.pan=0
   }
   output(g,W,H,ratio,budget,camera,lighting,quality){
     const m=this.mesh,a=this.api
@@ -223,11 +224,18 @@ export class Studio{
     const impact=(s.t-(s.landingTime??-2))/.085
     if(impact>=0&&impact<6)this.compression=max(this.compression,s.impact*impact*Math.exp(1-impact))
     if(!s.air&&!s.rail&&alt>0)this.compression=max(this.compression,clip(alt*.43))
-    const back=s.contact?clip((.62-s.t+s.contact.lastPaint)*4)*1.14:0
-    const follow=less?0:back+(s.flow?.wind??(s.boosting?1:0))*(s.flow?.49:.31)+(s.fall?.38:0)+clip(this.alt*.099)*.39
+    const back=s.contact?clip(((s.dynamics?1.02:.62)-s.t+s.contact.lastPaint)*4)*1.14:0
+    const crash=s.dynamics?.spill
+    const spread=crash?clip(s.fall*2)*(.54+crash.severity*.44):s.fall?.38:0
+    const follow=less?0:back+(s.flow?.wind??(s.boosting?1:0))*(s.flow?.49:.31)+spread+clip(this.alt*.099)*.39
     if(!s.flow||dt>0)this.pull=mix(this.pull,follow,dt?1-Math.exp(-dt*6):1)
     const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+this.pull
-    const x=s.x-distance*sn,z=s.z-distance*cs
+    // A portrait screen has less room for the board to roll away. Widen
+    // the framing and share some of it with the board until the remount.
+    const dx=crash&&!less?(crash.deck.x-s.x)*cs-(crash.deck.z-s.z)*sn:0
+    const pan=clip(dx*.4,-.75,.75)*close*clip(s.fall*2.4)
+    this.pan=mix(this.pan,pan,1-Math.exp(-dt*10))
+    const x=s.x-distance*sn+cs*this.pan,z=s.z-distance*cs-sn*this.pan
     let lift=map>=10?chaseLift(s,sn,cs,distance,ground,this.alt):0
     // Rise immediately over a lip, release gradually on the downhill side.
     this.lift=max(lift,mix(this.lift,lift,dt?1-Math.exp(-dt*9):1))
@@ -235,12 +243,19 @@ export class Studio{
     // Keep the landing visible while absorbing the first part of a pop
     // in the rider's legs. Tie the horizon to the camera lift on tall banks.
     const rise=s.flow?.72*alt+.28*this.alt:this.alt*.877
-    const y=ground+1.77+rise+lift
+    const jolt=crash&&!less?clip(1-(crash.age-crash.lastBang)*6)*crash.severity:0
+    const y=ground+1.77+rise+lift+.046*jolt*sin(51*s.t)
     const f=H*(1.065-.33*close),horizon=H*(.364+.023*close)-(this.alt*(s.flow?.058:map>=10?.045:.115)+lift)*f/distance
     const visible=visibleFrom(x,z,sn,cs,W/(2*f),range+5)
     m.reset();m.rider=this.crew[this.rider];m.streetCrew=this.crew;m.fast=fast
     const heading=s.flow?boardYaw(s):street?s.heading:this.yaw
     rig(m,s,street,s,suit,alt,heading,true,this.compression)
+    if(crash){
+      const b=crash.deck
+      const [incline,bank]=slope(s.c,b.x,b.z,b.yaw)
+      looseDeck(m,b,suit,incline,bank)
+    }
+    if(s.dynamics?.tracks.length)skidMesh(m,s)
     for(const p of s.bots){
       if(!visible(p.x,p.z,1.4)||p.z<s.z-1.75||p.z>s.z+92||p.z<s.z+1.5&&abs(p.x-s.x)<.7)continue
       rig(m,s,false,p,p.suit,p.air||approach(s,p.x,p.z),.63*bend(s.c,p.z),false,0)
@@ -251,6 +266,7 @@ export class Studio{
     else alpine(m,s,visible,t,fast)
     if(s.contact)sprays(m,s,visible,x,z,less)
     contact(m,s,s,heading)
+    if(crash)contact(m,s,crash.deck,crash.deck.yaw)
     for(let p of s.bots)if(visible(p.x,p.z,1.4))contact(m,s,p,.63*bend(s.c,p.z))
     if(ghost&&visible(ghost.x,ghost.z,1.2)&&hypot(ghost.x-s.x,ghost.z-s.z)>.72){
       m.flags=GHOST

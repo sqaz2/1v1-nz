@@ -2,6 +2,34 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
+## Milestone 8 · Wall timing and wipeouts
+
+In [Ross Plaza](https://1v1.nz/streetline/?course=9), choose **Free ride**. As soon as the countdown finishes, swipe sideways on the right half or press R. The wall behind the start is close enough to practise a stamp immediately.
+
+| Move | Phone | Keyboard or gamepad |
+| --- | --- | --- |
+| Choose a wall exit | Drag left or right as Call Me Daddy appears | A or D, or move the stick |
+| Stay longer | Swipe down and hold on the right | Hold S or LT |
+| Kick off a grounded stamp | Tap **Kick** | Space or A |
+| Soften a fall | Tap **Brace** when the ring appears, or tap the right half | Space or A |
+
+On a straight approach, the board faces the wall for 0.35 seconds and turns out over the next 0.68 seconds. An angled entry keeps some sideways travel. A kick speeds up the exit. Braking slows the first part of the turn. Ramps, pool coping, manuals and rail exits keep their bindings.
+
+The rider reaches out even without input. Tap in the first 0.46 seconds of a fall to damp the shoulder roll, reduce the slide and recover more speed. A saved recovery still ends the combo. A direct hit with at least 60 km/h of speed into a rail or ramp side can cause a wipeout. Glancing contact still slides along it.
+
+### Animation and sound
+
+- The 90 Hz simulation carries incoming speed, drop height, fall direction and the cause of a wipeout into the slide. The board has separate velocity, spin, ground contact and rebound. Both rider meshes solve the shoulder, elbow, wrist, knee and ankle positions. The transition back to standing guides the deck under the feet.
+- **Cuts and blood streaks** adds temporary marks after hard, fast slides. The game keeps up to four tracks for 15 seconds each. These marks never enter the saved wall art or profile. Reduced motion removes the impact camera movement.
+- **Wipeout voices** uses 12 original spoken reactions generated with Sound, trimmed and levelled for this game. The player hears at most one line every 32 seconds. A shuffled set prevents repeats until every line has played. Board clacks, palm slaps, scrapes and impact thumps use Web Audio. Both options default on in Streetline and can be changed separately in Pause or How to ride. The master sound switch also mutes speech.
+
+### Compatibility and checks
+
+- Current skate challenges use `ride4.`. The previous three versions retain their own rules, including rematches. Frostline keeps its existing replay format. Both games keep the same profile key, controls and existing career data.
+- Before editing, all 94 board files on the public site matched [227b57c](https://github.com/sqaz2/1v1-nz/commit/227b57ce4e39bd6e1b904a874d4b76595eb9d6cb). The previous build and this release matched on 80 recorded runs over 599,694 ticks, comparing 74,987 states.
+- The build, type check, 69 board tests and 275 extended motion runs over 2,396,250 steps passed. Browser checks covered touch emulation, keyboard, both 3D renderers, Classic, a reload with a previous save, both effect switches and four generations of duel links. Physical phone performance and controller feel still need playtesting.
+- The separate Bomberman multiplayer test at `tests/bomberman-live.mjs:36` also fails on the unchanged parent.
+
 ## Milestone 7 · Walls, rails and pools
 
 This update changes how the board meets obstacles on all eleven Streetline parks. Each of these lines is playable in **Free ride** or **Drop in**.

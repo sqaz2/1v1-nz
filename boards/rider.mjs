@@ -1,5 +1,6 @@
 // Articulated rider. The joints are in board coordinates, including in the locker view.
 import {clip, mix, suits} from './tour.mjs'
+import {fallPose} from './spills.mjs'
 const {sin,cos,PI,abs}=Math
 const rgb=new Map()
 function paint(hex,f){
@@ -18,7 +19,8 @@ const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]]
 const ink='#101c31', navy='#25334b', black='#080f20'
 export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
   const [,coat,hi,lo,accent]=suits[suit]
-  const lean=r.lean||0,fall=r.fall||0,air=r.rail?0:clip((r.air||0)*1.4),slide=!!r.rail,grab=air*Number(!!r.grabbing)
+  const q=r.dynamics?.spill&&fallPose(r.dynamics.spill)
+  const lean=r.lean||0,fall=q?0:r.fall||0,air=r.rail?0:clip((r.air||0)*1.4),slide=!!r.rail,grab=air*Number(!!r.grabbing)
   const gear=r.c?.gear||r.gear||'snow',skate=gear==='skate'
   let style=r.style||0,kick=Math.abs(sin(style*.5)),manual=(r.rail||r.air)?0:r.weight??clip((r.manual||0)*6)
   let sway=(r.sway||0)*manual
@@ -88,10 +90,18 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
       tube(B(a,.69,-.08),B(a,-.69,-.08),.025,.025,navy)
     }else face(accent,[[j*.55,.01,-.17],[j*.91,.04,.01],[j*.73,.01,.01],[j*.94,.044,.15],[j*.52,.01,.02],[j*.68,.01,-.015]],-.06)
   }
+  if(r.deckOnly)return draw()
+  if(q)faces.length=0
   const hips=[-.05-.13*manual,.76-crouch*.68,-.048+sway*.1],neck=[.12+lean*.06+.08*manual-.11*sway,1.37-crouch,.07+crouch*.6+sway*.16]
+  if(q){
+    hips[1]-=.34*q.drop+.14*q.load
+    neck[0]+=.49*q.drop;neck[1]-=.81*q.drop+.2*q.load
+    neck[2]-=.28*q.roll
+  }
   const head=add(neck,[.065,.175,.03])
   for(let j of [-1,1]){
     const ankle=[j*(skate?.25:.345),.13+(skate?.115+kick*.26:0),.01],knee=[j*.36+.082-.11*manual,.44-crouch*.36-(j===1?.085:0)*manual,.19+crouch*.48+manual*.1],hip=add(hips,[j*.135,0,0])
+    if(q){ankle[0]-=.58*q.drop;knee[0]-=.23*q.drop;knee[1]-=.16*q.drop}
     if(skate){
       let sole=add(ankle,[j*.01,-.056,.046])
       tube(add(sole,[0,-.06,0]),add(sole,[0,-.024,0]),.112,.113,'#fff9e9',1.74)
@@ -133,6 +143,10 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
   for(let j of [-1,1]){
     let shoulder=add(neck,[j*.222,-.074,-.018]),elbow=add(shoulder,[j*(.286+air*.068+manual*.067),-.154+air*.112+j*lean*.135+manual*(.14-j*.11)-j*sway*.23,.067])
     let hand=add(elbow,[j*(.230+air*.06+.063*manual),-.135+j*.12+air*.09+manual*(.16-.115*j)-j*.09*sway,.134+j*.072])
+    if(q){
+      hand=along(hand,[neck[0]+.28,.102,j*.37],q.reach)
+      elbow=along(shoulder,hand,.48);elbow[2]+=j*.14*q.reach
+    }
     if(j===-1&&(grab||r.move==='Method')){
       hand=[-.48,.115,.14];elbow=along(shoulder,hand,.49);elbow[0]-=.12
     }
@@ -167,6 +181,8 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
       face('#ffdb46',[G(0,.011,.259),G(j*.163,.011,.168),G(j*.145,-.059,.17),G(0,-.048,.26)],-.055)
     }
   }
+  draw()
+  function draw(){
   faces.sort((a,b)=>b[0]-a[0])
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ctx.lineWidth=.65/scale;ctx.lineJoin='round'
   for(let [,color,p,width] of faces){
@@ -179,4 +195,5 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
     ctx.closePath();ctx.fillStyle=ctx.strokeStyle=color;ctx.fill();if(!small)ctx.stroke()
   }
   ctx.restore()
+  }
 }

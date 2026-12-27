@@ -14,9 +14,9 @@ function pressWall(s,dir=0){
   s.z=0;s.x=s.c.w-3.06;s.v=10;s.heading=PI/2
   advance(s,{dir})
 }
-test('stamping an outer wall turns into the requested lane and rewards a new section once',()=>{
+test('ride3 stamping an outer wall turns into the requested lane and rewards a new section once',()=>{
   for(const dir of [-1,1]){
-    const s=create(9,true)
+    const s=create(9,true,'ride3.')
     pressWall(s,dir)
     assert.equal(s.contact.marks.length,1)
     assert.equal(s.score,320)

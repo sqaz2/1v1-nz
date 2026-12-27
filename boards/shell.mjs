@@ -75,6 +75,7 @@ export function mount(){
     </div>
     <div id="shout" aria-live="polite"></div>
     <div id="feed"><b id="event"></b><small id="extra"></small></div>
+    <div id="quote" dir="auto"></div>
     <div id="air" hidden><small id="airtext"></small><div><i></i></div></div>
     <div class="instruments"><div class="velocity"><strong id="velocity"></strong> <small>km/h</small></div>
       <div class="tank"><span data-icon="bolt"></span><div><i id="fuel"></i></div></div></div>

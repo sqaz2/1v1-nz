@@ -80,7 +80,11 @@ export function stepCurve(s,dt){
   const pos=onCurve(line,s.pathOffset)
   s.x=pos.x;s.z=pos.z
   let delta=pos.direction+(s.railSign<0?Math.PI:0)-s.heading
-  s.heading+=atan2(sin(delta),cos(delta))*min(1,dt*21)
+  const turn=atan2(sin(delta),cos(delta))*min(1,dt*21)
+  // Keep the visible yaw continuous if a rider catches the coping while
+  // still turning away from an obstacle. Velocity follows the rim as usual.
+  if(s.dynamics&&s.flow.rebound>0)s.flow.grindYaw-=turn
+  s.heading+=turn
   // Tight corners move the balance point further away from the centre.
   s.balance+=dt*(sin(delta)*1.3+sin(s.t*2.7)*.21+min(.58,s.railDist*.013)*s.railSign)
 }

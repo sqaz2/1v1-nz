@@ -1,6 +1,7 @@
 // Two separate board constructions and one articulated human rig. Board local
 // +X is the nose. Feet follow the deck except during released street tricks.
 import {skater} from './skinner.mjs'
+import {fallPose,reachForGround} from './spills.mjs'
 import {clip,suits} from './tour.mjs'
 import {hex,tint,CLOTH,CHROME,GLASS,BADGE,CUT} from './mesh.mjs'
 const {sin,cos,PI,abs}=Math, sides=[-1,1]
@@ -153,12 +154,21 @@ export function recovery(fall){
   const bounce=Math.sin(clip(t/.48)*Math.PI)**2
   return {body,skate,bounce,knees:smooth((t-.5)/.28)*(1-smooth((t-.81)/.19))}
 }
+export function looseDeck(m,b,suit,incline,bank){
+  const [,main,,,trim]=suits[suit]
+  m.push(b.x,b.y+.087,b.z,b.yaw,incline+b.pitch,bank+b.tilt)
+  m.push(0,0,0,-PI/2)
+  board(m,true,hex(main),hex(trim),b.wheel,true,suit)
+  m.pop();m.pop()
+}
 export function athlete(m,s,suit,street,fine=true,pose=0){
   const [,primary,,dark,accent]=suits[suit]
   const main=hex(primary),trim=hex(accent),lo=hex(dark),n=fine?14:8
   const lean=s.lean||0,style=s.style||0,arc=abs(sin(style*.5)),cork=!street&&s.move==='Cork 360',rodeo=s.move==='Rodeo'
-  const spill=street&&s.fall?recovery(s.fall):null
-  const falling=spill?spill.body:clip((s.fall||0)*3)*clip((1.05-(s.fall||0))*6)
+  const crash=s.dynamics?.spill,panic=reachForGround(s)
+  const fall=crash?fallPose(crash):panic?{reach:.48*panic,drop:0,load:0,tuck:0,roll:0,scissor:0,bounce:0,side:s.turn.sign}:null
+  const spill=street&&s.fall&&!crash?recovery(s.fall):null
+  const falling=fall?m.rider?0:fall.drop:spill?spill.body:clip((s.fall||0)*3)*clip((1.05-(s.fall||0))*6)
   const grab=s.grabbing||(!street&&arc>.25),balance=!!(s.manual||s.rail)
   const f=s.flow
   const airTuck=f?f.tuck:s.air?clip(s.air*1.6)*.57+.08:0
@@ -185,15 +195,15 @@ export function athlete(m,s,suit,street,fine=true,pose=0){
     m.pop()
   }
   const planted=street&&s.rail
-  m.push(0,.75-falling*.35+pivot,0,(s.spin||0)+(cork||rodeo?style:0),(s.flip||0)+(rodeo?style:arc*.16),falling*1.47-(planted?0:lean*.14+sway))
+  m.push(0,.75-falling*.35+pivot,0,(s.spin||0)*(1-panic)+(cork||rodeo?style:0),(s.flip||0)*(1-panic)+(rodeo?style:arc*.16),falling*1.47-(planted?0:lean*.14+sway))
   m.push(0,-.75,0,turn+(f||planted?0:lean*(street?.145:.29)),street?0:arc*.45,pitch)
   const shove=s.move==='Pop shove-it'||s.move==='360 shove-it'
   const varial=s.move==='Varial kickflip'||s.move==='Inward heel'
   m.push(0,street?.087:.008,0,street&&(shove||varial)?style*(s.move==='Pop shove-it'||varial?.5:1):0,street&&!shove?style:0)
-  if(!loose)board(m,street,main,trim,s.wheel??(s.z||0)*24,fine,suit)
+  if(!loose&&!crash)board(m,street,main,trim,s.wheel??(s.z||0)*24,fine,suit)
   m.pop()
   if(street&&fine&&m.rider){
-    skater(m,m.rider,s,main,trim,{turn,lean,tuck,arc,release,stride,phase,grab,balance,pitch,falling})
+    skater(m,m.rider,s,main,trim,{turn,lean,tuck,arc,release,stride,phase,grab,balance,pitch,falling,fall})
     m.pop();m.pop()
     return
   }

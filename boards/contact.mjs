@@ -9,6 +9,7 @@ export function contacts(){
 }
 export function redirect(s,heading,seconds=.28){
   const f=s.flow
+  if(s.dynamics?.wall){s.dynamics.wall=null;f.plant=0}
   // Retain the visual heading on contact. The trucks and camera catch up
   // progressively even if velocity changes abruptly against a solid face.
   f.impactYaw=f.grindYaw=wrap(s.heading+f.grindYaw-heading)
@@ -22,7 +23,14 @@ function glance(s,nx,nz,dir,o){
   const tangent=vx*nz-vz*nx
   const side=abs(tangent)>.075?sign(tangent):dir>0?-1:1
   const bias=.07+abs(dot)*.105
-  redirect(s,atan2(nz*side+nx*bias,-nx*side+nz*bias))
+  const heading=atan2(nz*side+nx*bias,-nx*side+nz*bias)
+  // Reserve a hard stop for a square, high-speed hit on a solid side.
+  // Keep the incoming momentum for the rider and deck solvers.
+  if(s.dynamics&&-dot*s.v>=60/3.6&&dot<-.86&&!s.air){
+    s.dynamics.collision={heading,side,kind:o.type==='ramp'?'Ramp':'Rail'}
+    return
+  }
+  redirect(s,heading)
   s.v*=1-.51*dot*dot
   // The approach lift settles at the same rate as a missed rail.
   s.flow.blocked=o
@@ -138,7 +146,7 @@ export function paintWall(s,id,axis,dir,k){
   const c=s.contact,f=s.flow,b=s.blocks[id]
   const side=axis==='x',into=side?sin(s.heading):cos(s.heading)
   const signIn=b?sign(b[axis]-s[axis]):sign(s[axis])
-  if(s.fall||s.rail||abs(s.air)>2.7||s.v<3||into*signIn<.48||s.t-c.lastPaint<.75)return
+  if(s.fall||s.rail||s.dynamics?.wall||abs(s.air)>2.7||s.v<3||into*signIn<.48||s.t-c.lastPaint<.75)return
   const face=(side?1:0)+(signIn<0?2:0)
   const m=surface(s,id,face,side?s.z-(b?.z||0):s.x-(b?.x||0))
   const along=sin(s.heading-m.a)
@@ -147,13 +155,39 @@ export function paintWall(s,id,axis,dir,k){
   const fresh=!c.painted.has(key)
   c.painted.add(key);c.lastPaint=s.t
   m.time=s.t;addPaint(s,m)
-  // Set the board parallel to the wall, then kick away into the lane.
-  redirect(s,m.a+turn*(PI*.5+.157))
-  s.v=max(3.3,s.v*(.92-.15*abs(into)))
+  const speed=max(3.3,s.v*(.92-.15*abs(into)))
+  if(s.dynamics){
+    // Stop the component into the wall. Keep some drift on an oblique
+    // entry, but let the rider look at the print before swinging through.
+    const entry=s.heading+f.grindYaw+.39*f.skid
+    const drift=min(1.25,abs(along)*s.v*.21)
+    s.dynamics.wall={age:0,entry,face:m.a,exit:m.a+turn*(PI*.5+.157),speed,drift}
+    s.heading=entry;s.v=drift
+    s.turnBack=s.angleSpeed=f.rebound=f.skid=f.slip=f.bend=f.grindYaw=0
+    f.vert=null;s.burst=0;s.boosting=false
+  }else{
+    redirect(s,m.a+turn*(PI*.5+.157))
+    s.v=speed
+  }
   f.plant=.32;f.plantSide=turn
   f.guide=0
   s.manual=s.balance=0
   return {fresh,hop:!!(s.air||k.jump||k.hold||s.c.map===11||s.c.map===12)}
+}
+
+export function rollOut(s,k,dir,dt){
+  const f=s.flow,w=s.dynamics.wall
+  if(w.age<.36&&abs(dir)>.2)f.plantSide=sign(dir)
+  w.exit=w.face+f.plantSide*(PI*.5+.157)
+  if(k.jump&&!s.air)w.pop=true
+  // Release earlier on a deliberate kick. Brake gives a longer look.
+  w.age+=dt*(w.pop?1.44:k.brake&&w.age<.4?.68:1)
+  const u=clip((w.age-.35)/.68,0,1),ease=u*u*(3-2*u)
+  s.heading=w.entry+wrap(w.exit-w.entry)*ease
+  s.lean+=(f.plantSide*sin(PI*u)*.35-s.lean)*dt*12
+  s.v=w.drift+((k.brake&&!s.air?0:w.speed)-w.drift)*ease
+  f.plant=.32*max(0,1-w.age/.91)
+  if(u>=1)s.dynamics.wall=null
 }
 
 // Build a flight from the actual rim normal. All three pool paths wind

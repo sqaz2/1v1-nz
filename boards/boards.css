@@ -258,6 +258,18 @@
 }
 #race #popKey svg{width:55%;height:37%}
 #race #popKey:active{background:var(--yellow);color:var(--night)}
+#race #popKey.brace{
+  color:white;border-color:#fff;
+  background:radial-gradient(closest-side,#630f21 82%,transparent 85%),conic-gradient(#ffdf42 var(--time),#190c1cbb 0);
+  box-shadow:0 0 0 5px #82082666;
+}
+#race #popKey.brace svg{transform:rotate(180deg)}
+#quote:not(:empty){
+  position:absolute;bottom:max(13vh,74px);left:50%;transform:translateX(-50%);
+  font:bold italic clamp(14px,2.2vmin,21px)/1.2 Body,Arial,sans-serif;
+  color:white;background:#081325df;padding:.45em .85em;border-left:3px solid var(--yellow);
+  border-radius:4px;text-align:center;width:max-content;max-width:64%;pointer-events:none
+}
 @media(orientation:landscape){#race #popKey{bottom:max(8vh,env(safe-area-inset-bottom))}}
 #race.touch:has(#popKey:not([hidden])) #hints{bottom:max(15.5vh,86px)}
 #race.touch:has(#popKey:not([hidden])):has(#hints:not([hidden])) #coach{bottom:28%}
