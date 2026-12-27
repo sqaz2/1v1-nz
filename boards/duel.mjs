@@ -6,7 +6,8 @@ const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 const actions = ['jump','flip','trick','manual','boost','brake','hold','reverse']
 const maxTicks = 90 * 300
 export const maxLink = 32768
-export const version = 'ride1.'
+export const version = 'ride2.'
+const original='ride1.'
 
 export function command(input) {
   const axis = Math.round(clip(input.dir || 0, -1, 1) * 127)
@@ -24,8 +25,9 @@ function unpack(n) {
   return input
 }
 export class Tape {
-  constructor(id) {
+  constructor(id,legacy=false) {
     this.id = id
+    this.format = tour[id]?.town&&!legacy ? version : original
     this.runs = []
     this.ticks = 0
   }
@@ -41,7 +43,7 @@ export class Tape {
   }
   encode() {
     if (this.ticks > maxTicks) return null
-    let text = version + alphabet[this.id]
+    let text = this.format + alphabet[this.id]
     function write(v) {
       while (v >= 32) { text += alphabet[32 + (v & 31)]; v >>>= 5 }
       text += alphabet[v]
@@ -65,7 +67,8 @@ export function snapshot(s) {
 }
 const invalid = () => { throw Error('Incomplete or incompatible challenge.') }
 export function replay(text) {
-  if (typeof text !== 'string' || text.length > maxLink || !text.startsWith(version)) invalid()
+  if (typeof text !== 'string' || text.length > maxLink || !(text.startsWith(original)||text.startsWith(version))) invalid()
+  const legacy=text.startsWith(original)
   let pos = version.length
   function next() {
     if (pos >= text.length) invalid()
@@ -83,8 +86,8 @@ export function replay(text) {
     invalid()
   }
   const id = next()
-  if (!isBoard(tour[id])) invalid()
-  const s = create(id)
+  if (!isBoard(tour[id])||!legacy&&!tour[id].town) invalid()
+  const s = create(id,false,legacy)
   let axis = 127, flags = 0
   while (pos < text.length) {
     const code = read(), span = (code >> 2) + 1

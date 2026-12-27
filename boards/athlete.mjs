@@ -160,15 +160,19 @@ export function athlete(m,s,suit,street,fine=true,pose=0){
   const spill=street&&s.fall?recovery(s.fall):null
   const falling=spill?spill.body:clip((s.fall||0)*3)*clip((1.05-(s.fall||0))*6)
   const grab=s.grabbing||(!street&&arc>.25),balance=!!(s.manual||s.rail)
-  const airTuck=s.air?clip(s.air*1.6)*.57+.08:0
-  const tuck=clip(airTuck+(grab?.42:0)+(s.boosting?.35:0)+abs(lean)*.27+pose*.67+falling*.7+(spill?.knees||0)*.79)
-  const turn=street?(s.rail?(s.railStyle===1?-.18:-1.57):-1.247):s.rail?(s.railStyle?-1.28:-.28):-1.00
-  const pitch=s.stall?(s.stallName==='Nose stall'?-.43:s.stallName==='Blunt stall'?.61:0):s.manual?.16*(s.weight??1):s.railStyle===2?.14:s.railStyle===1&&!street?-.15:0
+  const f=s.flow
+  const airTuck=f?f.tuck:s.air?clip(s.air*1.6)*.57+.08:0
+  const gather=f?.36*f.grab+.28*f.pump+.16*abs(f.skid)+.14*f.guide/.68:(grab?.42:0)+(s.boosting?.35:0)
+  const tuck=clip(airTuck+gather+abs(lean)*.27+pose*.67+falling*.7+(spill?.knees||0)*.79)
+  // Keep the wheels along the travelling direction on the flat. Swing
+  // the deck across the rail only when the player shifts to a boardslide.
+  const turn=f?-PI/2+1.39*f.stance:street?(s.rail?(s.railStyle===1?-.18:-1.57):-1.247):s.rail?(s.railStyle?-1.28:-.28):-1.00
+  const pitch=s.stall?(s.stallName==='Nose stall'?-.43:s.stallName==='Blunt stall'?.61:0):f?f.nose+.16*s.weight+(s.railStyle===2?.14*f.roll:0):s.manual?.16*(s.weight??1):s.railStyle===2?.14:s.railStyle===1&&!street?-.15:0
   const sway=balance?(s.sway||s.balance||0)*.19:0
   const foot=street?.232:.303,level=street?.106:.064
   // One push at drop-in, then a two-beat return stroke while accelerating.
   const phase=street?(s.push||0):0
-  const stride=sin(phase*PI)**2
+  const stride=f?f.kick:sin(phase*PI)**2
   const hip=.817-tuck*.219+level+sin((s.t||0)*5)*.012-.063*stride
   const release=street?.21*arc**.76:0
   // Rotate about the rear truck in a manual. A loose deck escapes the rider
@@ -182,7 +186,7 @@ export function athlete(m,s,suit,street,fine=true,pose=0){
   }
   const planted=street&&s.rail
   m.push(0,.75-falling*.35+pivot,0,(s.spin||0)+(cork||rodeo?style:0),(s.flip||0)+(rodeo?style:arc*.16),falling*1.47-(planted?0:lean*.14+sway))
-  m.push(0,-.75,0,turn+(planted?0:lean*(street?.145:.29)),street?0:arc*.45,pitch)
+  m.push(0,-.75,0,turn+(f||planted?0:lean*(street?.145:.29)),street?0:arc*.45,pitch)
   const shove=s.move==='Pop shove-it'||s.move==='360 shove-it'
   const varial=s.move==='Varial kickflip'||s.move==='Inward heel'
   m.push(0,street?.087:.008,0,street&&(shove||varial)?style*(s.move==='Pop shove-it'||varial?.5:1):0,street&&!shove?style:0)

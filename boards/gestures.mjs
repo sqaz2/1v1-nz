@@ -1,3 +1,4 @@
+import {flightTime} from './skating.mjs'
 // Gestures are relative to where each thumb lands. Latched roles survive
 // centre-line crossings, and one-shot commands survive between simulation ticks.
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
@@ -28,7 +29,9 @@ export class Gestures {
       // takes only a thumb-width, even after dragging across the display.
       p.dx=clamp(dx,-p.range,p.range)
       p.x=x-p.dx
-      const cutoff=p.range*(now-p.now<128?.265:.88)
+      // Small corrections still balance a manual. A gradual drag off the
+      // lower-left zone starts steering well before the end of thumb travel.
+      const cutoff=p.range*(now-p.now<128?.265:s.flow?.49:.88)
       if(Math.abs(p.dx)>cutoff||Math.abs(y-p.y)>p.range*1.18)p.steering=true
       return
     }
@@ -71,8 +74,9 @@ export class Gestures {
     if(!p||p.id!==id)return
     this.right=null
     if(cancel||p.action||now-p.now>=210)return
-    if(s.air)this.pending.trick=true
-    else if(p.start!=='air')this.pending.jump=true
+    if(s.flow&&s.air&&flightTime(s)<.128)this.pending.jump=true
+    else if(s.air)this.pending.trick=true
+    else if(p.start!=='air'||s.flow&&s.t-s.landingTime<.128)this.pending.jump=true
   }
   read(now,s){
     const l=this.left,r=this.right,out=this.pending

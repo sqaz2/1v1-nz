@@ -88,7 +88,7 @@ export function skater(m,rig,s,main,trim,pose){
   function limb(i,j,a,b){
     const r=align(delta(i,j),sub(b,a));place(i,r,a);return r
   }
-  const twist=.51+.24*stride-.14*lean+.19*arc-.35*falling
+  const twist=.51+.24*stride-.14*lean+.19*arc-.35*falling+(s.flow?.14+.11*s.flow.bend-.17*s.flow.skid:0)
   const leanFwd=.235+tuck*.54+.18*stride
   const spine=f=>mat(roll(-tilt*.75-lean*.153-.057*stride-(s.rail?.22*(s.balance||0):0)),mat(yaw(twist*f),pitch(leanFwd*(.55+.45*f))))
   const waist=spine(.33),chest=spine(1)
@@ -121,7 +121,8 @@ export function skater(m,rig,s,main,trim,pose){
     const offset=vec(yaw(twist),[j*(.273+spread),-.37+spread*1.42-lean*j*.13+.13*j*(s.balance||0),.074+j*.156-j*stride*.22+.038*sin(t*4+j)])
     let wrist=add(shoulder,offset)
     if(falling)wrist=add(shoulder,[j*.29,-.32,.29*falling])
-    if(grab&&j<0)wrist=[-.168,.234+release,.086]
+    if(j<0&&s.flow)wrist=add(wrist,mul(sub([-.168,.234+release,.086],wrist),s.flow.grab))
+    else if(grab&&j<0)wrist=[-.168,.234+release,.086]
     const reach=sub(wrist,shoulder)
     wrist=add(shoulder,mul(unit(reach),Math.min(hypot(...reach),(span(arm,fore)+span(fore,hand))*.995)))
     const elbow=joint(shoulder,wrist,[j*.64,0,-.8],span(arm,fore),span(fore,hand))

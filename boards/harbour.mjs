@@ -158,7 +158,8 @@ function building(m,b,s,idx){
     const a=k*PI/2,w=k%2?hl:hw,depth=k%2?hw:hl
     if(-dx*sin(a)-dz*cos(a)<depth-6||b.kind==='terminal'&&k===(x>0?1:3))continue
     m.push(x-depth*sin(a),0,z-depth*cos(a),a)
-    face(m,b,w,k,distance,idx)
+    const lod=distance<57?0:distance<95?1:2
+    m.fixed('wall'+(idx*12+k*3+lod),()=>face(m,b,w,k,distance,idx))
     m.pop()
   }
 }

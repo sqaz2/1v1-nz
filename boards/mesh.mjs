@@ -18,11 +18,37 @@ export class Mesh {
     this.c=new Uint32Array(api.memory.buffer,api.vertex_ptr(),this.v.length)
     this.i=new Uint32Array(api.memory.buffer,api.index_ptr(),api.capacity())
     this.transforms=Array.from({length:16},()=>new Float64Array(12))
+    this.sections=new Map();this.bytes=0
     this.reset()
   }
   reset(){
     this.n=this.count=this.flags=this.level=0
     this.m=identity
+  }
+  // Store only fixed world-space pieces. Copy the interleaved data as
+  // integer bits to preserve the packed colours and material flags. Rebase
+  // the indices because the set of visible pieces changes every frame.
+  fixed(key,build){
+    if(this.flags||this.uncached)return build()
+    const block=this.sections.get(key),start=this.n,index=this.count
+    if(block){
+      this.c.set(block.vertices,start*10)
+      this.n+=block.vertices.length/10
+      for(let j=0;j<block.indices.length;j++)this.i[index+j]=start+block.indices[j]
+      this.count+=block.indices.length
+      return
+    }
+    build()
+    const bytes=40*(this.n-start)+4*(this.count-index)
+    if(!bytes||bytes>524288||this.bytes+bytes>5242880)return
+    const vertices=this.c.slice(start*10,this.n*10)
+    const indices=this.i.slice(index,this.count)
+    for(let j=0;j<indices.length;j++)indices[j]-=start
+    this.sections.set(key,{vertices,indices});this.bytes+=bytes
+  }
+  venue(id){
+    if(id===this.map)return
+    this.sections.clear();this.bytes=0;this.map=id
   }
   push(x=0,y=0,z=0,yaw=0,pitch=0,roll=0){
     const a=cos(yaw),b=sin(yaw),c=cos(pitch),d=sin(pitch),e=cos(roll),f=sin(roll)

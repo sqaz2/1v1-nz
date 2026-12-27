@@ -2,6 +2,41 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
+## Milestone 6 · Streetline handling
+
+[Ride Lantern Pier](https://1v1.nz/streetline/?course=12). Start straight, let the first kicker lift you and tap the right half in the air. Stay on course for the centre rail. Steer left or right and tap to pop off that side. Try a second run with a little boost, then coast through the same line.
+
+This pass focuses on how all eleven skate parks feel under the same controls. The board carries speed out of a boost, follows grades and keeps its takeoff speed over a gap. A light scrape slides along a wall. Harder hits turn the rider back into the park. The board turns into a carve sooner and straightens faster when the player lets go. Brake while steering to skid.
+
+- **Pop and land.** A flat ollie has a shorter arc. Time a pop on the rising face of a ramp for more lift. A right-side tap in the final 128 ms of a flat descent queues the next ollie. Sideways swipes in the air still spin.
+- **Link tricks.** Tap for a second style while the first plays. After landing a trick, use the existing turn-back input within 230 ms to score a revert. Swipe sideways on the right, press R or use Y on a standard controller.
+- **Ride a rail.** The trucks rise and line up over several steps. An ollie just after running off the end still gets the rail exit. The camera follows the turn through a landing, grind or wall contact.
+
+### Measured handling changes
+
+These are fixed-input tests against [9552286](https://github.com/sqaz2/1v1-nz/commit/95522867946c7ae60e1e9448fee5343a4e763f0e). The flat tests start at cruising speed on clear ground in Ross Plaza. The rail test starts 1.25 m off centre at Lantern Pier. One step is 1/90 of a second.
+
+| Measurement | Ferry Heights release | Handling release |
+| --- | ---: | ---: |
+| Turn during 100 ms of full steering | 4.67° | 7.71° |
+| Additional turn over 333 ms after release | 5.74° | 3.73° |
+| Speed half a second after a one-second boost | 9.50 m/s | 13.21 m/s |
+| Flat ollie airtime | 0.94 s | 0.67 s |
+| Largest sideways step on the rail approach | 1.25 m | 0.087 m |
+| Largest vertical step on that approach | 0.68 m | 0.054 m |
+
+### Compatibility and checks
+
+- `boards/skating.mjs` runs on the 90 Hz simulation clock. `boards/presentation.mjs` interpolates two completed steps for the rider and camera. The renderer caches static scenery for one venue. Race results, input recordings and ghosts use simulation time.
+- New skate challenges use `ride2.`. Opening a `ride1.` skate challenge keeps both players on the original rules, including retries. Frostline keeps its existing rules. Save keys, park IDs, records, gear, medals and button bindings stay in place.
+- Run `npm run test:boards` for 52 checks including career goals, trick timing, both link versions, rail exits, wall contacts and presentation at 60, 90, 120 and 144 Hz. Run `node tools/boards/check-motion.mjs` for 55 seeded rides over 479,250 ticks. It checks speed and finite motion throughout, and limits position and yaw changes outside fall recovery.
+- `node tools/boards/compare-replays.mjs ../previous-release` matched 80 previous runs across 599,694 ticks and 74,987 samples. Before editing, all 90 published game files matched the parent. The build and type check passed. The arcade-wide suite still has the separate Bomberman failure at `tests/bomberman-live.mjs:36` on the parent.
+- Chromium touch emulation cleared Ticket hall and Roof rush across a reload. Tests included portrait, landscape, WebGL through SwiftShader, software rendering, Classic and a virtual controller. The side-by-side video uses stepped frames with the same inputs in both versions. It does not measure device frame rate.
+
+### Next priority
+
+Keep the park count steady. Check short thumb corrections, boost through tight corners, rail exits and repeated landings on a physical Pixel 9 Pro and a midrange phone. Measure frame times after sustained riding and check a real controller. Tune the largest remaining source of missed lines before adding more venues or expanding personal split challenges.
+
 ## Milestone 5 · Ferry Heights
 
 [Play Last Sailing](https://1v1.nz/streetline/?course=19&event=sailing) or open **Streetline → Breakwater → Last Sailing**. Start with **Ticket hall**. Ride straight, tap the right half in the air, then swipe right once on the rail and hold the new stance for six metres. On a keyboard or controller, press X once in the air and once on the rail. Finish ahead of Kit. A missed line offers a short practice run just before that obstacle and a button to race the same rival again.
@@ -27,7 +62,7 @@ The tour now has **eleven skate parks, nine snow events, 60 solo goals and 25 ki
 - Build, type checking and 43 board tests passed. The tests include all eight races, 12 practice starts, routes to all pins from 32 positions, over 22,000 camera clearance checks, both rigs, profile migration and low storage. The arcade-wide suite has a pre-existing Bomberman hot-takeover failure at `tests/bomberman-live.mjs:36` on the parent too.
 - Chromium 158 covered 320 × 568, 412 × 867 and 890 × 412 touch layouts, WebGL 2 through SwiftShader, software rendering and Classic. The touch runs cleared Ticket hall in 7.28 seconds and Roof rush in 5.36, with a reload between them. The 44-second keyboard clip uses stepped browser frames and game effects. It shows two qualifiers and a Roof rush final. Physical phone performance and first-time player difficulty remain unmeasured.
 
-### Milestone 6 · Next work
+### Backlog from Ferry Heights
 
 1. Watch new riders find the terminal, retry a missed trick and choose a cross-town route. Measure sustained frame times on a Pixel 9 Pro and a midrange phone before increasing the pedestrian budget. Check portrait, landscape, battery use, temperature and a real controller.
 2. Let riders compare their line splits against their own winning run and challenge a friend on the same sequence. Preserve old challenge links and all 20 course IDs. Prioritize the biggest source of missed turns or repeated bails from playtesting.

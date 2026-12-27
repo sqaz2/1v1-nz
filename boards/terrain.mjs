@@ -102,14 +102,15 @@ function flags(m,o){
 }
 export function features(m,s,visible,t){
   const street=!!s.c.town
+  m.venue(s.id)
   for(let o of s.obs){
     if(o.cleared||!visible(o.x,o.z,Math.max(o.r+3,o.length||20)))continue
     m.push(o.x,street?groundY(s.c,o.x,o.z):height(o.z),o.z,o.a||0)
     switch(o.type){
-      case 'ramp':ramp(m,o,street);break
+      case 'ramp':if(street)m.fixed(o.id,()=>ramp(m,o,true));else ramp(m,o,false);break
       case 'star':star(m,t);break
       case 'pad':pad(m,o,street);break
-      case 'rail':rail(m,o,street);break
+      case 'rail':if(street)m.fixed(o.id,()=>rail(m,o,true));else rail(m,o,false);break
       case 'rock':rock(m,0,0,0,o.r);break
       case 'fir':fir(m,0,-.08,0,6.7,o.z);break
       case 'gate':flags(m,o);break

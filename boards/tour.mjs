@@ -1,6 +1,7 @@
+import {newMotion,flightTime,arc,movement,moveFree,lineUp,catchRail,grind,followCurve,depart,deflect,finishMotion,groundRamp} from './skating.mjs'
 import {initHeights,portTick,portLanding,portRail} from './heights.mjs'
 import {traffic,initDistrict,landedLine,railLine,streetTick} from './breakwater.mjs'
-import {freightRail,closestRim,stepCurve,groundY} from './lines.mjs'
+import {freightRail,closestRim,onCurve,stepCurve,groundY} from './lines.mjs'
 import {doubles,extension,plaza,blocks,routes,moves,railStyles,styleMove,slideLabels,turnLabels} from './sports.mjs'
 // World-space metres, seconds. Discrete input events are consumed once, at a fixed tick.
 export const step = 1 / 90
@@ -108,7 +109,7 @@ export function course(id){
   add('finish',c.len,0,c.w)
   return obs.sort((a,b)=>a.z-b.z)
 }
-export function create(id,free=false){
+export function create(id,free=false,legacy=false){
   const c=tour[id]
   const state={id,c,obs:course(id),blocks:c.town?blocks(c):[],free:!!(free&&c.town),heading:0,turnBack:0,lastBank:-4,stars:0,unique:new Set(),angleSpeed:0,
     skills:{pads:0,gateRun:0,bestGates:0,airMoves:0,flips:0,mix:0,grinds:0,switches:0,exits:0,transfers:0,manual:0,kickflips:0},
@@ -118,23 +119,27 @@ export function create(id,free=false){
     score:0,gates:0,passed:0,maxCombo:0,topSpeed:0,landed:0,done:false,events:[],track:[],tick:0,
     trace:[],bots:(c.pace||[]).map((pace,i)=>({pace,x:[-3.4,3.5,0][i],z:[3,2,6][i],v:6,lean:0,air:0,vy:0,
         name:['Rio','Kai','Sol'][i],suit:[3,2,1][i],lane:[-3.4,3.5,0][i]}))}
+  if(c.town&&!legacy)state.flow=newMotion()
   if(c.map===13||c.map===14)initDistrict(state)
   if(c.map===14)initHeights(state)
   return state
 }
 const emit=(s,kind,label='',detail='')=>s.events.push({kind,label,detail})
 function bail(s,reason){
+  if(s.flow)Object.assign(s.flow,newMotion())
   s.impact=clip(s.v/14,.35,1);s.takeoff=null
   s.stall=0;s.exitTrick=false;s.skills.gateRun=0
   s.railStyle=0;s.queue=null;s.transfer=false;s.link=0;s.fall=1.02; s.v*=.39;s.dx*=.2;s.air=s.vy=s.combo=s.flip=s.spin=s.hold=s.burst=0
   s.weight=s.sway=s.manual=s.balance=s.style=0;s.move='';s.manualLock=true;s.rail=s.turn=null;s.tricks=[];s.grabbing=false;s.crashes++;s.boosting=false
   emit(s,'crash','Wipeout',reason)
 }
-function launch(s,power){
+function launch(s,power,kind,height=0){
   s.takeoff=null
   if(s.c.map>=10)s.lastFloor=groundY(s.c,s.x,s.z)
   s.exitTrick=s.departed===s.t&&s.qualifiedRail&&['snow','skate'].includes(s.c.gear)
-  s.queue=null;s.transfer=false;s.style=0;s.move='';s.onRamp=power>8;s.lip=s.onRamp?1.27:s.departed===s.t?.68:0;s.flight=power/8;s.vy=power;s.air=.04;s.flip=s.spin=s.hold=0;s.tricks=[];s.turn=null;emit(s,'pop')
+  s.queue=null;s.transfer=false;s.style=0;s.move='';s.onRamp=power>8;s.lip=s.onRamp?1.27:s.departed===s.t?.68:0;s.flight=power/8;s.vy=power;s.air=.04;s.flip=s.spin=s.hold=0;s.tricks=[];s.turn=null
+  if(s.flow)arc(s,kind||'ollie',power,height)
+  emit(s,'pop')
 }
 function reward(s,points,name){
   s.combo=s.link>0?Math.min(8,s.combo+1):1
@@ -147,19 +152,30 @@ function reward(s,points,name){
   s.score+=score;s.boost=Math.min(100,s.boost+points*.034)
   emit(s,'trick',name,'+'+score.toLocaleString('en-US')+' pts'+(s.combo>1?'   ×'+(1+.25*(s.combo-1)):''))
 }
-export function airtime(s){return (s.vy+Math.sqrt(s.vy*s.vy+32*s.air))/16}
+export function airtime(s){return s.flow?flightTime(s):(s.vy+Math.sqrt(s.vy*s.vy+32*s.air))/16}
 function airStep(s,k,dt){
+  const modern=!!s.flow
+  // A neutral jump pressed just ahead of contact is an ollie on the
+  // landing. A directional swipe is still a deliberate aerial spin.
+  if(modern&&k.jump&&!k.spinSign&&airtime(s)<.128){
+    s.flow.buffer=.145;k={...k,jump:false}
+  }
+  if(modern&&s.turn&&(k.trick||k.jump||k.flip)){
+    const left=(1-s.turn.phase)*s.turn.duration
+    if(left<=.20||k.trick)s.queue={trick:k.trick,jump:k.jump,flip:k.flip,dir:k.dir,spinSign:k.spinSign}
+  }
   if(s.queue&&!s.turn){k={...k,...s.queue};s.queue=null}
   // Accept the second thumb tap during the first style, even before
   // the normal end-of-trick buffer. Held buttons do not produce tap edges.
-  if(s.c.map>=10&&s.turn?.type==='style'&&k.trick)s.queue={trick:true,dir:k.dir}
+  if(!modern&&s.c.map>=10&&s.turn?.type==='style'&&k.trick)s.queue={trick:true,dir:k.dir}
   if(!s.turn&&k.trick){
-    const follow=s.c.map>=10&&s.tricks.some(name=>moves.skate.some(([basic])=>name===basic))
+    const follow=(modern||s.c.map>=10)&&s.tricks.some(name=>moves.skate.some(([basic])=>name===basic))
     let [move,duration,points]=follow?doubles[k.dir<-.28?1:k.dir>.28?2:0]:styleMove(s.c.gear,k.dir)
+    if(modern)duration*=.84
     s.move=move;s.turn={type:'style',move,points,phase:0,duration,sign:k.dir<0?-1:1};emit(s,'rotate')
   }else if(!s.turn&&(k.jump||k.flip)){
     let flip=k.flip
-    s.turn={type:flip?'flip':'spin',phase:0,duration:flip?.72:.56,sign:k.spinSign||(k.dir<0?-1:1)}
+    s.turn={type:flip?'flip':'spin',phase:0,duration:modern?(flip?.57:.46):(flip?.72:.56),sign:k.spinSign||(k.dir<0?-1:1)}
     emit(s,'rotate')
   }
   let turn=s.turn
@@ -167,7 +183,7 @@ function airStep(s,k,dt){
     turn.phase=clip(turn.phase+dt/turn.duration)
     s[turn.type]=Math.PI*2*ease(turn.phase)*turn.sign
     if(turn.phase>=1){s.tricks.push(turn.move||turn.type);s.turn=null;s[turn.type]=0;s.move=''}
-    if(turn.phase>.72&&(k.trick||k.flip||k.jump))s.queue={trick:k.trick,flip:k.flip,jump:k.jump,dir:k.dir,spinSign:k.spinSign}
+    if(!modern&&turn.phase>.72&&(k.trick||k.flip||k.jump))s.queue={trick:k.trick,flip:k.flip,jump:k.jump,dir:k.dir,spinSign:k.spinSign}
   }else if(s.queue){s.queue=null
   }
   s.grabbing=!!k.hold
@@ -179,10 +195,17 @@ function airStep(s,k,dt){
     s.air+=(s.lastFloor??floor)-floor
     s.lastFloor=floor
   }
-  s.air+=s.vy*dt-8*dt*dt;s.vy-=16*dt
+  if(modern){
+    s.air+=s.vy*dt-.5*s.flow.gravity*dt*dt
+    s.vy-=s.flow.gravity*dt
+  }else{s.air+=s.vy*dt-8*dt*dt;s.vy-=16*dt}
+  if(modern&&s.vy<0&&s.air>0&&s.air<1.28&&s.air<=groundRamp(s,true)){
+    s.flow.approach=s.air
+    s.air=0
+  }
   // Catch the trucks on the way down, before the wheels sink through a
   // ledge. The same segment acceptance is used by the ground lock below.
-  if(s.lines&&s.air>0&&s.air<.74&&s.vy<0&&altitude(s)<=.715&&s.v>4&&s.t-s.departed>.36){
+  if((s.lines||modern)&&s.air>0&&s.air<.74&&s.vy<0&&altitude(s)<=.715&&s.v>4&&s.t-s.departed>.36){
     for(const o of s.obs){
       if(o.type!=='rail')continue
       const x=s.x-o.x,z=s.z-o.z,along=x*o.sin+z*o.cos,align=Math.cos(s.heading-o.a)
@@ -194,8 +217,8 @@ function airStep(s,k,dt){
     s.landingTime=s.t;s.impact=clip(-s.vy/13,.25,1)
     s.air=s.vy=s.spin=s.flip=s.style=0;s.move='';s.queue=null;s.grabbing=false
     if(s.turn){
-      if(s.turn.phase<.83&&s.turn.phase>.13){bail(s,'Start the rotation earlier');return}
-      if(s.turn.phase>=.83)s.tricks.push(s.turn.move||s.turn.type)
+      if(s.turn.phase<(modern?.78:.83)&&s.turn.phase>.13){bail(s,'Start the rotation earlier');return}
+      if(s.turn.phase>=(modern?.78:.83))s.tricks.push(s.turn.move||s.turn.type)
       s.turn=null
     }
     let spins=s.tricks.filter(t=>t==='spin').length,flips=s.tricks.filter(t=>t==='flip').length,grab=s.hold>.25
@@ -219,6 +242,7 @@ function airStep(s,k,dt){
       if(exit)s.skills.exits++
       s.exitTrick=false
       const base=s.onRamp?points:Math.round(points*(s.c.town?.49:.32))
+      if(modern)s.flow.landingTurn=.23
       reward(s,base+(exit?350:0),[exit?'Rail out':'',spins?spins*360+'°':'',flips?((flips>1?flips+'× ':'')+'Flip'):'',...moves,grab?held:''].filter(Boolean).join(' + '))
       if(s.port)portLanding(s,spins,flips,grab,moves,exit)
       if(s.lines)landedLine(s,spins,flips,grab,moves,exit)
@@ -269,7 +293,21 @@ export function advance(s,k={}){
   if(s.done)return
   let dt=step,c=s.c,dir=clip(k.dir||0,-1,1),old=s.z,ox=s.x
   s.t+=dt;s.tick++
-  if(!s.manual&&!s.rail)s.link=Math.max(0,s.link-dt)
+  if(s.flow){
+    const f=s.flow
+    if(!s.air&&f.buffer>0&&!s.fall&&!s.stall){k={...k,jump:true};f.buffer=0}
+    f.buffer=Math.max(0,f.buffer-dt)
+    if(!s.air&&!s.rail&&(k.trick||k.flip)&&!s.fall){
+      f.held=.145;f.next={trick:k.trick,flip:k.flip,dir,railSide:k.railSide}
+    }else if(f.held>0){
+      f.held=Math.max(0,f.held-dt)
+      if(s.air||s.rail){
+        if(!k.trick&&!k.flip)k={...k,...f.next}
+        f.held=0
+      }
+    }
+  }
+  if(!s.manual&&!s.rail&&!(s.flow&&s.air&&s.link>0))s.link=Math.max(0,s.link-dt)
   if(s.link===0)s.combo=0
   balance(s,k,dt,dir)
   // Shift the hips and unweight the front wheel or nose before the torso follows.
@@ -345,6 +383,12 @@ export function advance(s,k={}){
 }
 const trickNames=['',...new Set(Object.values(moves).flat().concat(doubles).map(([name])=>name))]
 export function altitude(s){
+  if(s.displayHeight!==undefined)return s.displayHeight
+  if(s.flow){
+    if(s.air)return s.air
+    if(s.rail)return s.flow.railHeight
+    return Math.max(s.flow.guide,s.flow.release,s.flow.approach)
+  }
   if(s.c?.map>=10){
     if(s.air){
       const fraction=clip(airtime(s)/s.flight)
@@ -355,14 +399,18 @@ export function altitude(s){
   return s.air?s.air+(s.lip||0)*clip(airtime(s)/s.flight):s.rail?.68:0
 }
 function recordFrame(s){
-  s.trace.push([s.x,s.z,altitude(s),s.lean,s.spin,s.flip,s.heading,s.style,s.manual,trickNames.indexOf(s.move),Number(!!s.rail),Number(!!s.grabbing),s.railStyle||0,s.weight,s.sway,s.c.kind==='gate'?s.gates:s.score].map(n=>Math.round(n*100)/100))
+  const yaw=s.flow?s.heading+s.flow.grindYaw+s.flow.skid*.39:s.heading
+  s.trace.push([s.x,s.z,altitude(s),s.lean,s.spin,s.flip,yaw,s.style,s.manual,trickNames.indexOf(s.move),Number(!!s.rail),Number(!!s.grabbing),s.railStyle||0,s.weight,s.sway,s.c.kind==='gate'?s.gates:s.score].map(n=>Math.round(n*100)/100))
 }
 export function ghostAt(trace,t){
   if(!trace||!trace.length)return null
   // The first sample is at tick 1, then every ninth tick.
   let n=Math.max(0,(t-step)*10),i=Math.floor(n),p=trace[i],q=trace[i+1]||p
   if(!Array.isArray(p)||!Array.isArray(q)||p.length<6||q.length<6)return null
-  let [x,z,air,lean,spin,flip,heading=0,style=0,manual=0]=p.map((v,j)=>mix(v,q[j],n-i))
+  let [x,z,air,lean,spin,flip,heading=0,style=0,manual=0]=p.map((v,j)=>{
+    const d=(q[j]??v)-v
+    return j>=4&&j<=7?v+Math.atan2(Math.sin(d),Math.cos(d))*(n-i):mix(v,q[j]??v,n-i)
+  })
   let nearest=n-i<.5?p:q
   return {x,z,air,lean,spin,flip,heading,style,manual,move:trickNames[nearest[9]]||'',rail:!!nearest[10],grabbing:!!nearest[11],railStyle:nearest[12]||0,weight:nearest[13],sway:nearest[14]||0,progress:p[15]}
 }
@@ -394,6 +442,12 @@ function findCoping(s,k){
   if(!hit)return
   if((s.lines?Math.abs(hit.alignment)>.75:k.manual)&&!k.jump){
     s.railCorrected=false
+    if(s.flow){
+      const point=onCurve(hit.line,hit.at)
+      s.flow.rimWorld=groundY(s.c,s.x,s.z)+s.flow.approach
+      s.flow.curveX=s.x-point.x;s.flow.curveZ=s.z-point.z
+      s.flow.guide=0;s.flow.slip=0
+    }
     s.rail=hit.line;s.railEntry=s.railDist=0;s.pathOffset=hit.at;s.railSign=hit.side
     s.manual=s.balance=s.angleSpeed=s.turnBack=0
     s.transfer=s.t-s.departed<3.6&&s.lastRail!==s.rail
@@ -419,6 +473,7 @@ function finishTownTick(s){
     const next=(s.push||0)+step*(s.boosting?1.47:1.17)
     s.push=next>=1?0:next
   }
+  if(s.flow)finishMotion(s,step)
   s.topSpeed=Math.max(s.topSpeed,s.v)
   if(s.lines)streetTick(s)
   if(s.port)portTick(s)
@@ -426,41 +481,53 @@ function finishTownTick(s){
   if(!s.free&&s.t+1e-6>=c.limit){s.t=c.limit;endRide(s)}
 }
 function rideTown(s,k,dt,dir){
-  let {c}=s,oldX=s.x,oldZ=s.z
+  let {c,flow}=s,oldX=s.x,oldZ=s.z
   if(s.stall>0){
     s.stall=Math.max(0,s.stall-dt)
     if(k.jump||s.stall<=0){
       s.stall=0;s.heading=s.stallHeading+Math.PI;s.v=c.base*.78
       s.skills.stalls=(s.skills.stalls||0)+1
       reward(s,360,s.stallName)
-      if(k.jump){launch(s,9.4);s.lip=.13}
+      if(flow){flow.grindYaw=flow.impactYaw=-Math.PI;flow.rebound=.31}
+      if(k.jump){launch(s,9.4,'bank',.13);s.lip=.13}
     }
     finishTownTick(s);return
   }
   findCoping(s,k)
   s.fall=Math.max(0,s.fall-dt);s.burst=Math.max(0,s.burst-dt)
-  const boost=k.boost&&s.boost>0&&!s.fall&&!k.brake&&!s.rail&&!s.air
-  if(boost)s.boost=Math.max(0,s.boost-18*dt)
-  else if(!k.boost)s.boost=Math.min(100,s.boost+3*dt)
-  s.boosting=!!(boost||s.burst)
-  if(s.fall)dir=0
-  if(s.manual)dir*=.21
-  if(k.reverse&&!s.air&&!s.rail&&!s.fall&&!s.turnBack){s.turnBack=.42;s.turnDir=dir<0?-1:1}
-  const speed=s.fall?2:k.brake?0:s.manual?c.base*.88:c.base+(boost?5:0)+(s.burst?3:0)
-  s.v+=clip(speed-s.v,-dt*(k.brake?23:12),dt*8)
-  // Only Breakwater changes the handling. Preserve every legacy input log.
-  if(s.lines&&!s.fall&&!s.rail&&!s.air&&!k.brake){
-    const dx=Math.sin(s.heading)*.32,dz=Math.cos(s.heading)*.32
-    const rise=groundY(c,s.x+dx,s.z+dz)-groundY(c,s.x-dx,s.z-dz)
-    s.v=clip(s.v-dt*(13*rise/Math.hypot(.64,rise)+Math.abs(s.angleSpeed)*.54),0,22)
+  if(flow){
+    if(k.reverse&&flow.landingTurn>0&&!s.rail&&!s.air&&!s.fall&&!s.turnBack){
+      flow.landingTurn=0
+      reward(s,175,'Revert')
+    }
+    flow.landingTurn=Math.max(0,flow.landingTurn-dt)
+    dir=movement(s,k,dt,dir)
   }
-  s.lean=mix(s.lean,dir,dt*9)
-  s.angleSpeed=mix(s.angleSpeed,dir*(s.air?.5:1.84),dt*10.8)
-  if(s.turnBack>0){
-    let f=Math.min(dt,s.turnBack);s.heading+=s.turnDir*f*Math.PI/.42;s.turnBack-=f
-  }else if(!s.rail)s.heading+=s.angleSpeed*dt
+  else{
+    // ride1 skate challenges keep their original integrator.
+    const boost=k.boost&&s.boost>0&&!s.fall&&!k.brake&&!s.rail&&!s.air
+    if(boost)s.boost=Math.max(0,s.boost-18*dt)
+    else if(!k.boost)s.boost=Math.min(100,s.boost+3*dt)
+    s.boosting=!!(boost||s.burst)
+    if(s.fall)dir=0
+    if(s.manual)dir*=.21
+    if(k.reverse&&!s.air&&!s.rail&&!s.fall&&!s.turnBack){s.turnBack=.42;s.turnDir=dir<0?-1:1}
+    const speed=s.fall?2:k.brake?0:s.manual?c.base*.88:c.base+(boost?5:0)+(s.burst?3:0)
+    s.v+=clip(speed-s.v,-dt*(k.brake?23:12),dt*8)
+    if(s.lines&&!s.fall&&!s.rail&&!s.air&&!k.brake){
+      const dx=Math.sin(s.heading)*.32,dz=Math.cos(s.heading)*.32
+      const rise=groundY(c,s.x+dx,s.z+dz)-groundY(c,s.x-dx,s.z-dz)
+      s.v=clip(s.v-dt*(13*rise/Math.hypot(.64,rise)+Math.abs(s.angleSpeed)*.54),0,22)
+    }
+    s.lean=mix(s.lean,dir,dt*9)
+    s.angleSpeed=mix(s.angleSpeed,dir*(s.air?.5:1.84),dt*10.8)
+    if(s.turnBack>0){
+      let f=Math.min(dt,s.turnBack);s.heading+=s.turnDir*f*Math.PI/.42;s.turnBack-=f
+    }else if(!s.rail)s.heading+=s.angleSpeed*dt
+  }
   if(s.rail?.curve){
     stepCurve(s,dt)
+    if(flow)followCurve(s,dt)
     if(s.lines){
       // Signed direction and time-dependent balance adapted from GodotSkate.
       s.balance+=dt*s.railSign*(.16+.007*s.railDist)
@@ -471,14 +538,16 @@ function rideTown(s,k,dt,dir){
     if(Math.abs(s.balance)>1)bail(s,s.lines?'Countersteer on the bend':'Countersteer on the coping')
     else if(k.jump||k.brake||!s.rail.closed&&(s.pathOffset<=0||s.pathOffset>=s.rail.length)){
       slideOff(s)
-      s.heading+=dir*.69
-      if(k.jump){launch(s,8.1);s.lip=s.lines?.68:.082}
+      if(flow)depart(s,dir,k.jump)
+      else s.heading+=dir*.69
+      if(k.jump){launch(s,8.1,'out',flow?.release);s.lip=s.lines?.68:.082}
     }
   }else if(s.rail){
     let o=s.rail
     s.railDist+=s.v*dt
     let d=(s.railDist-o.length/2)*s.railSign
-    s.x=o.x+d*o.sin;s.z=o.z+d*o.cos
+    if(flow)grind(s,o,d,dt)
+    else{s.x=o.x+d*o.sin;s.z=o.z+d*o.cos}
     if(k.trick)shiftGrind(s,k.railSide||dir)
     if(s.lines){
       // Increasing time on the trucks amplifies drift. A short tap shifts
@@ -487,15 +556,27 @@ function rideTown(s,k,dt,dir){
       s.balance+=dt*(s.railSign*(.13+.012*d)+.14*Math.sin(3*s.t)+dir*1.68)
       if(Math.abs(s.balance)>1)bail(s,'Countersteer on the rail')
     }
-    if(s.rail&&(k.jump||s.railDist>=o.length||k.brake))slideOff(s)
+    if(s.rail&&(k.jump||s.railDist>=o.length||k.brake)){
+      slideOff(s)
+      if(flow)depart(s,dir,k.jump)
+    }
+  }else if(flow){
+    moveFree(s,dt)
+    lineUp(s,dir,dt)
   }else{
     s.x+=Math.sin(s.heading)*s.v*dt;s.z+=Math.cos(s.heading)*s.v*dt
   }
   if(!s.fall){
-    if(!s.air&&k.jump){
+    if(flow&&!s.air&&k.jump&&flow.grace>0){
+      launch(s,7.56,'out',flow.release)
+      s.exitTrick=s.qualifiedRail
+    }else if(flow&&!s.air&&k.jump&&flow.approach>.12&&flow.pitch<0&&s.v>3){
+      // A well-timed pop up the ramp adds lift at its crest.
+      flow.preload=.38
+    }else if(!s.air&&k.jump){
       const lift=c.map>=10?groundY(c,s.x,s.z)-groundY(c,oldX,oldZ):0
       if(lift>.011){launch(s,Math.min(13.5,8.85+lift*35));s.lip=.02}
-      else launch(s,c.gear==='skate'?7.48:7.95)
+      else launch(s,c.gear==='skate'?7.48:7.95,'ollie',flow?Math.max(flow.guide,flow.approach):0)
     }
     else if(s.air)airStep(s,k,dt)
   }
@@ -518,9 +599,11 @@ function rideTown(s,k,dt,dir){
       s.railDist=o.length/2+along*s.railSign
       if(s.railDist>o.length*.76)continue
       s.railEntry=s.railDist
-      s.rail=o;s.heading+=Math.asin(Math.sin(o.a-s.heading)*s.railSign);s.angleSpeed=0
+      s.rail=o
+      if(flow)catchRail(s,o)
+      else{s.heading+=Math.asin(Math.sin(o.a-s.heading)*s.railSign);s.angleSpeed=0}
       s.transfer=!!(s.lastRail&&o!==s.lastRail&&s.t-s.departed<3.6)
-      if(s.lines){
+      if(s.lines&&!flow){
         s.balance=0;s.x=o.x+along*o.sin;s.z=o.z+along*o.cos
         s.v=Math.max(4.1,s.v*Math.abs(alignment))
       }
@@ -528,7 +611,8 @@ function rideTown(s,k,dt,dir){
     }
     if(last*along<=0&&last!==along){
       if(o.type==='ramp'&&s.v>3&&Math.abs(alignment)>.35){
-        launch(s,(o.high?13:10.4)+Math.min(s.v*.085,1.8))
+        const lip=flow?Math.min(1.27,flow.approach+dt*11):1.27
+        launch(s,(o.high?13:10.4)+Math.min(s.v*.085,1.8)+(flow?.preload>0?.92:0),'ramp',lip)
         if(s.lines){s.takeoff=o;s.launchDir=Math.sign(alignment)}
         emit(s,'kicker')
       }else if(o.type==='pad'){s.burst=1.4;s.boost=Math.min(100,s.boost+25);emit(s,'power','Surge','+25 boost')}
@@ -549,10 +633,19 @@ function rideTown(s,k,dt,dir){
     if(px<pz){s.x+=Math.sign(x)*(px+.21);bankX=x*Math.sin(s.heading)<0}
     else{s.z+=Math.sign(z)*(pz+.21);bankZ=z*Math.cos(s.heading)<0}
   }
-  // Keep the heading continuous across reflections for the camera and ghost.
+  if(flow)flow.preload=Math.max(0,flow.preload-dt)
 
   let wallX=Math.abs(s.x)>c.w-3,wallZ=Math.abs(s.z)>c.length/2-3
   if(wallX||wallZ||bankX||bankZ){
+    if(flow){
+      const direct=deflect(s,wallX||bankX,wallZ||bankZ)
+      s.x=clip(s.x,3.04-c.w,c.w-3.04);s.z=clip(s.z,3.04-c.length/2,c.length/2-3.04)
+      if(direct&&!s.air&&!s.fall&&s.v>4&&s.t-s.lastBank>1.3&&
+          (c.map===11||c.map===12)&&groundY(c,s.x,s.z)>1.2){
+        s.lastBank=s.t;launch(s,10.8,'bank',.02);emit(s,'kicker')
+      }
+      finishTownTick(s);return
+    }
     let angle=s.heading
     if(wallX||bankX)angle=-angle
     if(wallZ||bankZ)angle=Math.PI-angle

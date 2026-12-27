@@ -1,5 +1,6 @@
 // Render-only layer. Cameras, effects and quality changes never advance the fixed-tick simulation.
 import {slope,groundY} from './lines.mjs'
+import {boardYaw,chaseYaw} from './presentation.mjs'
 import {height,bank,bend,clip,mix,altitude,ghostAt,rand} from './tour.mjs'
 import {accelerator} from './gpu.mjs'
 import {Mesh,GHOST,STATIC,CONTACT} from './mesh.mjs'
@@ -83,7 +84,8 @@ function grade(g,w,h,s,t,less){
 function rig(m,s,street,p,suit,alt,yaw,detail,touch){
   const y=street?groundY(s.c,p.x,p.z):height(p.z)+bank(s.c,p.x,p.z)
   let incline=street?0:-(height(p.z+1)-height(p.z-1))*.5
-  if(!p.air&&!p.rail&&alt>0){
+  if(p.flow)incline+=p.flow.pitch
+  else if(!p.air&&!p.rail&&alt>0){
     const back=approach(s,p.x-.27*sin(yaw),p.z-.27*cos(yaw))
     incline-=Math.atan((alt-back)/.27)
   }
@@ -94,7 +96,9 @@ function rig(m,s,street,p,suit,alt,yaw,detail,touch){
   }
   // Match the wheelbase to the cap of a ledge. On a narrow rail, a
   // boardslide rests on the underside of the deck, a grind on its axles.
-  if(street&&p.rail&&detail&&s.lines){
+  if(p.flow&&p.rail&&detail&&!p.rail.curve){
+    alt+=p.flow.roll*((p.rail.ledge?.013:.01)-.062*p.flow.stance)
+  }else if(street&&p.rail&&detail&&s.lines&&!p.flow){
     const top=p.rail.ledge?.694:.715
     alt=top-(p.rail.ledge?.001:p.railStyle===1?.087:.025)
   }
@@ -191,8 +195,9 @@ export class Studio{
   render(view,s,time,suit,trace,dt,less,interval){
     const {W,H,g,graphics}=view,m=this.mesh,street=!!s.c.town,map=s.c.map,t=less?0:time
     if(interval>0&&interval<.15){
-      this.slow=max(0,this.slow+(interval>.037?1:-.4))
-      this.quick=interval<.024?this.quick+1:0
+      const auto=s.flow&&graphics==='auto'
+      this.slow=max(0,this.slow+(interval>(auto?.024:.037)?1:-.4))
+      this.quick=interval<(auto?.018:.024)?this.quick+1:0
       if(this.slow>=8){this.budget=max(264000,this.budget*.68);this.slow=0}
       if(this.quick>=120){this.budget=min(1500000,this.budget*1.2);this.quick=0}
     }
@@ -202,28 +207,33 @@ export class Studio{
     const fog=map===11?0x9c8273:s.id===4?0xc3d5e1:night?0x3a396a:dusk?0xe1adb0:street?0xc0d4e4:0xbecee0
     const range=map===11?173:s.id===4?67:street?216:243
     const aim=street?s.heading:Math.atan(bend(s.c,s.z+12))*.63+s.lean*.09
-    this.yaw+=Math.atan2(sin(aim-this.yaw),cos(aim-this.yaw))*(dt?1-Math.exp(-dt*(street?14:7)):1)
+    if(s.flow)this.yaw=chaseYaw(this.yaw,s,dt,less)
+    else this.yaw+=Math.atan2(sin(aim-this.yaw),cos(aim-this.yaw))*(dt?1-Math.exp(-dt*(street?14:7)):1)
     const sn=sin(this.yaw),cs=cos(this.yaw),ground=street?groundY(s.c,s.x,s.z):height(s.z)+bank(s.c,s.x,s.z)
-    const alt=s.air||s.rail?altitude(s):approach(s)
+    const alt=s.flow||s.air||s.rail?altitude(s):approach(s)
     if(!alt&&this.lastAlt>.01&&this.lastAlt<.6)this.compression=.95
     this.lastAlt=alt;this.compression*=Math.exp(-dt*10)
-    this.alt=mix(this.alt,alt,dt?1-Math.exp(-dt*19):1)
+    if(!s.flow||dt>0)this.alt=mix(this.alt,alt,dt?1-Math.exp(-dt*19):1)
     const impact=(s.t-(s.landingTime??-2))/.085
     if(impact>=0&&impact<6)this.compression=max(this.compression,s.impact*impact*Math.exp(1-impact))
     if(!s.air&&!s.rail&&alt>0)this.compression=max(this.compression,clip(alt*.43))
-    const follow=less?0:(s.boosting?.31:0)+(s.fall?.38:0)+clip(this.alt*.099)*.39
-    this.pull=mix(this.pull,follow,dt?1-Math.exp(-dt*6):1)
+    const follow=less?0:(s.flow?.wind??(s.boosting?1:0))*(s.flow?.49:.31)+(s.fall?.38:0)+clip(this.alt*.099)*.39
+    if(!s.flow||dt>0)this.pull=mix(this.pull,follow,dt?1-Math.exp(-dt*6):1)
     const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+this.pull
     const x=s.x-distance*sn,z=s.z-distance*cs
     let lift=map>=10?chaseLift(s,sn,cs,distance,ground,this.alt):0
     // Rise immediately over a lip, release gradually on the downhill side.
     this.lift=max(lift,mix(this.lift,lift,dt?1-Math.exp(-dt*9):1))
     lift=this.lift
-    const y=ground+1.77+this.alt*.877+lift
-    const f=H*(1.065-.33*close),horizon=H*(.364+.023*close)-(this.alt*(map>=10?.045:.115)+lift)*f/distance
+    // Keep the landing visible while absorbing the first part of a pop
+    // in the rider's legs. Tie the horizon to the camera lift on tall banks.
+    const rise=s.flow?.72*alt+.28*this.alt:this.alt*.877
+    const y=ground+1.77+rise+lift
+    const f=H*(1.065-.33*close),horizon=H*(.364+.023*close)-(this.alt*(s.flow?.058:map>=10?.045:.115)+lift)*f/distance
     const visible=visibleFrom(x,z,sn,cs,W/(2*f),range+5)
     m.reset();m.rider=this.crew[this.rider];m.streetCrew=this.crew;m.fast=fast
-    rig(m,s,street,s,suit,alt,street?s.heading:this.yaw,true,this.compression)
+    const heading=s.flow?boardYaw(s):street?s.heading:this.yaw
+    rig(m,s,street,s,suit,alt,heading,true,this.compression)
     for(const p of s.bots){
       if(!visible(p.x,p.z,1.4)||p.z<s.z-1.75||p.z>s.z+92||p.z<s.z+1.5&&abs(p.x-s.x)<.7)continue
       rig(m,s,false,p,p.suit,p.air||approach(s,p.x,p.z),.63*bend(s.c,p.z),false,0)
@@ -232,7 +242,7 @@ export class Studio{
     features(m,s,visible,t)
     if(street)district(m,s,visible,t,x,z)
     else alpine(m,s,visible,t,fast)
-    contact(m,s,s,street?s.heading:this.yaw)
+    contact(m,s,s,heading)
     for(let p of s.bots)if(visible(p.x,p.z,1.4))contact(m,s,p,.63*bend(s.c,p.z))
     if(ghost&&visible(ghost.x,ghost.z,1.2)&&hypot(ghost.x-s.x,ghost.z-s.z)>.72){
       m.flags=GHOST

@@ -82,7 +82,12 @@ test('every goal has an input-only route from spawn',()=>{
       drivers.push(s=>({dir:aim(s,3,s.z+Math.sign(Math.cos(s.heading))*10),jump:!!s.rail&&s.railDist-s.railEntry>4,hold:!!s.air,trick:!!s.air&&!s.turn&&airtime(s)>.5}))
     }
     if(c.map===1)drivers.push(follow([[-26,-76],[0,-75],[0,0],[0,76],[26,76],[0,76],[0,0],[52,0],[52,-38],[52,0],[-52,0],[-52,38]]))
-    if(c.map===7)drivers.push(follow([[-30,-70],[-53,-69],[-53,-5],[-53,68],[30,70],[53,70],[53,5],[53,-60],[0,-60],[0,-5]]))
+    if(c.map===7){
+      drivers.push(follow([[-30,-70],[-53,-69],[-53,-5],[-53,68],[30,70],[53,70],[53,5],[53,-60],[0,-60],[0,-5]]))
+      // Bridge the first kicker and the centre rail with a manual. The
+      // waterfront boundary no longer supplies a free second launch.
+      drivers.push(s=>({...street(s),manual:!s.air&&!s.rail&&s.z> -57&&s.z< -48}))
+    }
     for(const driver of drivers)bankGoals(save,ride(c,driver))
   }
   const missing=tour.flatMap(c=>completed(save,c).filter(g=>!g.done).map(g=>c.name+' / '+g.label))

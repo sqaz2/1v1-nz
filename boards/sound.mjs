@@ -34,8 +34,17 @@ function hit(freq,dur,vol,delay=0){
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
   src.connect(f).connect(g).connect(master);src.start(t);src.stop(t+dur)
 }
-export function cue(type){
+export function cue(type,s){
   if(!ctx)return
+  if(s?.flow){
+    if(type==='pop'){hit(1180,.057,.42);hit(315,.088,.46,.013);return}
+    if(type==='rail'){hit(2620,.102,.30);hit(760,.086,.34,.018);return}
+    if(type==='land'||type==='trick'&&s.landingTime===s.t){
+      const level=.37+.31*(s.impact||0)
+      hit(355,.087,level);hit(795,.056,level*.65,.027)
+      if(type==='land')return
+    }
+  }
   if(type==='rotate')note(380,.16,.09,'triangle',810)
   if(type==='rail')note(687,.2,.08,'triangle',1020)
   if(type==='pop')hit(1900,.15,.28)
@@ -52,7 +61,8 @@ export function play(s,music){
   if(!ctx||!edge)return
   const now=ctx.currentTime
   wind.gain.setTargetAtTime(s?s.v*.006:0,now,.12)
-  edge.gain.setTargetAtTime(s&&!s.air?s.v*.0009+Math.abs(s.lean)*.055:0,now,.08)
+  const friction=s?.flow?s.rail?.16:s.v*.0017+Math.abs(s.lean)*.025+Math.abs(s.flow.skid)*.14:s?s.v*.0009+Math.abs(s.lean)*.055:0
+  edge.gain.setTargetAtTime(s&&!s.air?friction:0,now,s?.flow?.036:.08)
   if(!s||!music)return
   let bpm=({snow:160,skate:94})[s.c.gear]+(s.id%3)*3
   if(next<now-.05){next=now;beat=0}

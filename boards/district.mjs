@@ -221,6 +221,7 @@ export function obscures(b,x,z,eyeX,eyeZ){
   return true
 }
 export function district(m,s,visible,t,eyeX,eyeZ){
+  m.venue(s.id)
   let map=s.c.map,night=map===7,water=night||map===2,roof=map===9
   if(map===13||map===14)return waterfront(m,s,visible,t,eyeX,eyeZ,{obscures,tree,lamp})
   if(map>=10)return venue(m,s,visible,t,eyeX,eyeZ)
@@ -228,7 +229,10 @@ export function district(m,s,visible,t,eyeX,eyeZ){
   for(let b of s.blocks){
     if(!visible(b.x,b.z,hypot(b.hw,b.hl)+5))continue
     if(obscures(b,s.x,s.z,eyeX,eyeZ))continue
-    block(m,b,s,night,hypot(s.x-b.x,s.z-b.z)<73)
+    const near=hypot(s.x-b.x,s.z-b.z)<73
+    const dx=s.x-b.x,dz=s.z-b.z
+    const sides=(dx>b.hw-7?1:0)|(-dx>b.hw-7?2:0)|(dz>b.hl-7?4:0)|(-dz>b.hl-7?8:0)
+    m.fixed('block'+b.x+','+b.z+','+(sides+(near?16:0)),()=>block(m,b,s,night,near))
   }
   promenade(m,s,visible,night,water,roof,t)
   for(let b of s.blocks){
@@ -237,7 +241,7 @@ export function district(m,s,visible,t,eyeX,eyeZ){
     for(let j of sides){
       let z=b.z+j*(b.hl-2)
       if(!visible(x,z,8))continue
-      lamp(m,x,z,Math.sign(x)*PI/2,night)
+      m.fixed('lamp'+x+','+z,()=>lamp(m,x,z,Math.sign(x)*PI/2,night))
     }
   }
   if(night){

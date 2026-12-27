@@ -13,7 +13,9 @@ let count=0,ticks=0,samples=0
 for(const c of prev.tour){
  assert.equal(c.name,now.tour[c.id].name)
  for(let cycle=0;cycle<4;cycle++){
-   const run=prev.create(c.id),next=now.create(c.id),inputs=new pv.Tape(c.id)
+   const inputs=new pv.Tape(c.id)
+   const legacy=c.town&&inputs.encode().startsWith('ride1.')
+   const run=prev.create(c.id),next=now.create(c.id,false,legacy)
    let n=0,dir=0,rng=prev.rand(c.seed+cycle)
    while(!run.done&&n<27000){
      if(n%18===0)dir=cycle===0?0:cycle===1?Math.sin(n/351)*.42:2*rng()-1

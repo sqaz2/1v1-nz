@@ -1,4 +1,5 @@
 import {currentStamp,stamps,crossingGuide,pinRoute} from './heights.mjs'
+import {chaseYaw} from './presentation.mjs'
 import {targetSpot,traffic,bendPoints} from './breakwater.mjs'
 import {rims,groundY} from './lines.mjs'
 import {clip,mix,rand,ghostAt,altitude} from './tour.mjs'
@@ -136,7 +137,8 @@ export class Plaza{
       }
     }
     const diff=s.heading-this.yaw
-    this.yaw+=Math.atan2(sin(diff),cos(diff))*min(1,dt*10)
+    if(s.flow)this.yaw=chaseYaw(this.yaw,s,dt,less)
+    else this.yaw+=Math.atan2(sin(diff),cos(diff))*min(1,dt*10)
     const angle=this.yaw,si=sin(angle),co=cos(angle)
     let narrow=W/H<.9,F=H*clip(W/H*.85,.57,1.05),horizon=H*(narrow?.35:.327)
     let distance=F/(H*(narrow?.13:.156))+alt*.35

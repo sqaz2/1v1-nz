@@ -74,7 +74,7 @@ function terminal(m,s,visible,ex,ez,obscures){
   for(let i=0;i<=6;i++){
     const z=-124+10*i
     if(!visible(0,z,16))continue
-    arch(m,z,i===0||i===6)
+    m.fixed('arch'+i,()=>arch(m,z,i===0||i===6))
     for(let j of sides){
       const x=12.24*j
       if(abs(ex-x)<1.3&&abs(ez-z)<1.8||obscures({x,z,hw:.39,hl:.43},s.x,s.z,ex,ez))continue

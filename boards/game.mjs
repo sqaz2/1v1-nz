@@ -1,3 +1,4 @@
+import {between,remember} from './presentation.mjs'
 import {heightsID,stamps} from './heights.mjs'
 import {races,canEnter,logPort,postRace} from './sailing.mjs'
 import {sailingBoard,raceBrief,portList,portTracker,raceStatus,raceResult,drillList,drillResult} from './manifest.mjs'
@@ -77,7 +78,7 @@ let pressed=new Set(),edge={},pad={},lastPad={},ghost=null
 const glide=new Gestures(),zones=new Zones()
 let controlsTouch=glide,opponent=null,tape=null,remote=false
 let goalMask=0
-let wasAir=false,wasRail=false,hintsActive=false
+let wasAir=false,wasRail=false,hintsActive=false,previousFrame
 const total=()=>tour.filter(c=>save.records[c.id]?.medal).length
 const sportOf=()=>sports.find(sp=>sp.id===tour[selected].gear)
 const group=()=>tour.filter(c=>c.gear===tour[selected].gear)
@@ -243,10 +244,13 @@ function guide(){
     ['Air','Swipe sideways on the right to spin, swipe up to flip, or hold to '+hold+'. Finish before touchdown.']
   ]
   if(c.town)rows.push(['Town','Swipe sideways on the right while grounded to turn back. Find five gold stars. Orange marks rails and grey marks ramps.'],['Sessions','Score runs earn medals. Free ride has no timer and saves no results. End it from Pause.'])
-  if(c.map>=10)rows.push(
-    ['Double style','Tap twice during a big jump. Steer to choose a varial kickflip, inward heel or 360 shove-it. On keyboard use X twice.'],
-    ['Lip stall','Swipe down to brake just before you reach the upper edge of a bank. Jump to pop out, or let the board roll back in.']
+  if(c.town&&!(under==='pause'&&!s?.flow))rows.push(
+    ['Carve','Steer while braking to slide into a tight turn. Let go of the brake to roll out.'],
+    ['Ollie','Tap jump near the top of a ramp for more lift. Tap just before landing to pop again. Steer as you jump off a rail to pick your exit.'],
+    ['Revert','Turn back just after landing a trick to add a revert to the chain. Swipe sideways on the right or press R or Y.'],
+    ['Double style','Tap twice during a big jump. Steer to choose a varial kickflip, inward heel or 360 shove-it. On keyboard use X twice.']
   )
+  if(c.map>=10)rows.push(['Lip stall','Swipe down to brake just before you reach the upper edge of a bank. Jump to pop out, or let the board roll back in.'])
   if(c.map===14)rows.push(['Last Sailing','Open Breakwater to race five rivals. Earn two qualifying wins to open the finals. Pause a free ride or score run to pin a line.'])
   if(c.map===13)rows.push(['Breakwater','Gold diamonds mark line starts. Keep to the middle strip to avoid traffic. Pause to pin the next line. Finish a score run to keep cleared lines, or start at a spot from the main menu.'])
   if(c.map===10)rows.push(['Coping','Hold the lower left beside a turquoise rim to grind it. Use small steering corrections to balance. Jump to leave the rim. On keyboard hold X.'])
@@ -329,7 +333,9 @@ function coach(text,seconds=2.8){
   $('coach').textContent=text;coachUntil=s.t+seconds
 }
 function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null,scout){
-  selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist();s=create(i,free)
+  previousFrame=undefined
+  const legacy=!!(duel&&vs?.legacy)
+  selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist();s=create(i,free,legacy)
   s.duel=duel;s.day=session?.day??utcDay()
   if(session)beginSession(s,session)
   if(s.port&&free&&!session&&races[scout]){
@@ -342,7 +348,7 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   $('race').classList.toggle('contractRun',!!session)
   if(isBoard(s.c))s.free=free
   opponent=vs;remote=fromLink
-  tape=isBoard(s.c)&&!s.free?new Tape(i):null
+  tape=isBoard(s.c)&&!s.free?new Tape(i,legacy):null
   ghost=s.port?.rival?.trace||opponent?.trace||(!duel&&!s.free&&save.ghost?save.records[i]?.trace:null)
   setLayout(s.c)
   goalMask=save.goals?.[s.id]||0
@@ -473,7 +479,7 @@ function handoff(first,fromLink=false){
   remote=fromLink
   const c=tour[first.id]
   const title=fromLink?'Beat this run':'Pass it over'
-  const sub=fromLink?'A friend’s ghost':'Rider 1'
+  const sub=first.legacy?'Original handling · Friend’s ghost':fromLink?'A friend’s ghost':'Rider 1'
   dialog('handoff','<small>'+c.name+' / '+c.sport+'</small><h2 id="dialogTitle">'+title+'</h2>'+
     '<div class="targetTime"><small>'+sub+'</small><b>'+resultLabel(first)+'</b></div>'+
     '<p>'+rule(c)+' Follow the blue ghost or find your own line.</p>'+
@@ -572,7 +578,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('change',e=>{if(e.target.dataset.option==='sound'){audio(save.sound);soundIcon()}})
 function event(e){
-  if(save.sound)cue(e.kind)
+  if(save.sound)cue(e.kind,s)
   if(e.kind==='end'){results();return}
   if(s.lines&&!s.session&&s.target!==undefined&&has(s.lines.mask,s.target))delete s.target
   if(e.kind==='land'||e.kind==='crash'||e.kind==='trick')view.burst(s,e.kind==='crash'?45:24)
@@ -753,6 +759,7 @@ function frame(now){
       lag+=delta
       while(lag>=step&&!s.done){
         let k=input()
+        if(s.flow&&lag<2*step)previousFrame=remember(s,previousFrame)
         advance(s,tape?tape.sample(k):k);edge={};lag-=step
         if(sessionOver(s))endRide(s)
         for(let e of s.events)event(e)
@@ -767,7 +774,7 @@ function frame(now){
         }
       }
     }
-    view.draw(s,time,save.suit,ghost,save.reduced)
+    view.draw(between(s,previousFrame,lag),time,save.suit,ghost,save.reduced)
     updateHUD()
     play(save.sound&&state==='run'&&!count?s:null,save.music)
   }
@@ -777,6 +784,7 @@ function openChallenge(){
   if(!location.hash.startsWith('#ride'))return
   try{
     const run=replay(location.hash.slice(1))
+    if(tour[run.id].town&&location.hash.startsWith('#ride1.'))run.legacy=true
     selected=run.id;show('home')
     handoff(run,true)
   }catch{notify('That run link is incomplete or from a different game version.')}

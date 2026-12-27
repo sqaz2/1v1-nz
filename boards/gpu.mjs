@@ -46,6 +46,7 @@ precision highp sampler2DShadow;
 uniform sampler2DArray maps;
 uniform sampler2DShadow shadows;
 uniform bool shadow;
+uniform bool quick;
 uniform vec3 eye;
 uniform vec2 light;
 uniform vec4 atmosphere;
@@ -62,6 +63,7 @@ float visibility(){
   float amount=1.-smoothstep(.407,.495,max(edge.x,edge.y));
   if(amount==0.)return 1.;
   vec3 p=projected-vec3(0.,0.,.00076);
+  if(quick)return mix(1.,texture(shadows,vec3(p.xy*.5,p.z-.00052)),amount*grade.y);
   vec2 d=vec2(.00034,0.);
   float sun=.25*(texture(shadows,p+d.xyy)+texture(shadows,p-d.xyy)
                  +texture(shadows,p+d.yxy)+texture(shadows,p-d.yxy));
@@ -69,6 +71,8 @@ float visibility(){
 }
 void main(){
   int layer=flags&31;
+  // Opaque casters only write depth. Cutout leaves still need their mask.
+  if(shadow&&(flags&2048)==0){result=vec4(1.);return;}
   vec4 sampleColor=vec4(.502,.502,.502,1.);
   if(layer!=0)sampleColor=texture(maps,vec3(tex,float(layer)));
   if((flags&2048)!=0&&sampleColor.a<.40)discard;
@@ -126,7 +130,7 @@ export function accelerator(){
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program))
   gl.useProgram(program)
   const u={}
-  for(const k of ['eye','lens','yaw','light','anchor','atmosphere','shadow','grade','maps','shadows'])u[k]=gl.getUniformLocation(program,k)
+  for(const k of ['eye','lens','yaw','light','anchor','atmosphere','shadow','grade','maps','shadows','quick'])u[k]=gl.getUniformLocation(program,k)
   gl.uniform1i(u.maps,0);gl.uniform1i(u.shadows,1)
   const data=gl.createBuffer(),index=gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER,data)
@@ -180,12 +184,14 @@ export function accelerator(){
       gl.uniform4f(u.lens,2*f*zoom/w,2*f*zoom/h,1-2*horizon*zoom/h,0)
       gl.uniform2f(u.yaw,sn,cs)
       gl.uniform2f(u.light,lx,lz)
-      gl.uniform2f(u.anchor,Math.floor(tx*side/44)*44/side,Math.floor(tz*side/44)*44/side)
+      const quick=!!(m.fast&&m.map>=9),size=quick?side/2:side
+      gl.uniform1i(u.quick,quick?1:0)
+      gl.uniform2f(u.anchor,Math.floor(tx*size/44)*44/size,Math.floor(tz*size/44)*44/size)
       gl.uniform4f(u.atmosphere,(fog>>16)/255,((fog>>8)&255)/255,(fog&255)/255,range)
       gl.uniform2f(u.grade,heat,strength)
       gl.bindTexture(D,null)
       gl.bindFramebuffer(gl.FRAMEBUFFER,fb)
-      gl.viewport(0,0,side,side)
+      gl.viewport(0,0,size,size)
       gl.uniform1i(u.shadow,1)
       gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0)
