@@ -91,8 +91,8 @@ function rig(m,s,street,p,suit,alt,yaw,detail,touch){
     const back=approach(s,p.x-.27*sin(yaw),p.z-.27*cos(yaw))
     incline-=Math.atan((alt-back)/.27)
   }
-  let roll=0
-  if(s.c.map>=10&&!p.air&&!p.rail){
+  let roll=p.flow?.cross||0
+  if(s.c.map>=10&&!p.air&&!p.rail&&!p.trucks?.face){
     const [pitch,bank]=slope(s.c,p.x,p.z,yaw)
     incline+=pitch*.74;roll=bank*.74
   }
@@ -114,11 +114,12 @@ function rig(m,s,street,p,suit,alt,yaw,detail,touch){
   m.pop()
 }
 function contact(m,s,p,yaw){
-  if(p.air||p.rail||approach(s,p.x,p.z))return
+  const onFace=p.trucks?.face
+  if(p.air||p.rail||!onFace&&approach(s,p.x,p.z))return
   const street=s.c.town,y=street?groundY(s.c,p.x,p.z):height(p.z)+bank(s.c,p.x,p.z),w=street?.389:.55,d=street?.67:1
   const h=street?.022:.028
-  const [tilt,roll]=s.c.map>=10?slope(s.c,p.x,p.z,yaw):[0,0]
-  m.push(p.x,y,p.z,yaw,street?tilt:-(height(p.z+1)-height(p.z-1))*.5,roll)
+  const [tilt,roll]=onFace?[p.flow.pitch,p.flow.cross]:s.c.map>=10?slope(s.c,p.x,p.z,yaw):[0,0]
+  m.push(p.x,y+(onFace?altitude(p):0),p.z,yaw,street?tilt:-(height(p.z+1)-height(p.z-1))*.5,roll)
   m.push(0,0,0,street?.32:.62)
   m.quad([-w,h,-d],[w,h,-d],[w,h,d],[-w,h,d],0,CONTACT|STATIC)
   m.pop();m.pop()
@@ -203,10 +204,13 @@ export class Studio{
     const {W,H,g,graphics}=view,m=this.mesh,street=!!s.c.town,map=s.c.map,t=less?0:time
     if(interval>0&&interval<.15){
       const auto=s.flow&&graphics==='auto'
-      this.slow=max(0,this.slow+(interval>(auto?.024:.037)?1:-.4))
+      // On a phone, react to a run of missed refreshes before the skater
+      // reaches the next trick. One long frame (e.g. loading) cannot do it.
+      const weight=s.trucks&&auto?clip((interval-.018)*105,-.45,2):interval>(auto?.024:.037)?1:-.4
+      this.slow=max(0,this.slow+weight)
       this.quick=interval<(auto?.018:.024)?this.quick+1:0
       if(this.slow>=8){this.budget=max(264000,this.budget*.68);this.slow=0}
-      if(this.quick>=120){this.budget=min(1500000,this.budget*1.2);this.quick=0}
+      if(this.quick>=120){this.budget=min(1500000,this.budget*(s.trucks&&auto?1.12:1.2));this.quick=0}
     }
     const budget=graphics==='speed'?315000:graphics==='detail'?2200000:this.budget
     const fast=budget<410000
@@ -218,12 +222,15 @@ export class Studio{
     else this.yaw+=Math.atan2(sin(aim-this.yaw),cos(aim-this.yaw))*(dt?1-Math.exp(-dt*(street?14:7)):1)
     const sn=sin(this.yaw),cs=cos(this.yaw),ground=street?groundY(s.c,s.x,s.z):height(s.z)+bank(s.c,s.x,s.z)
     const alt=s.flow||s.air||s.rail?altitude(s):approach(s)
-    if(!alt&&this.lastAlt>.01&&this.lastAlt<.6)this.compression=.95
+    if(!s.trucks&&!alt&&this.lastAlt>.01&&this.lastAlt<.6)this.compression=.95
     this.lastAlt=alt;this.compression*=Math.exp(-dt*10)
     if(!s.flow||dt>0)this.alt=mix(this.alt,alt,dt?1-Math.exp(-dt*19):1)
     const impact=(s.t-(s.landingTime??-2))/.085
-    if(impact>=0&&impact<6)this.compression=max(this.compression,s.impact*impact*Math.exp(1-impact))
-    if(!s.air&&!s.rail&&alt>0)this.compression=max(this.compression,clip(alt*.43))
+    if(s.trucks)this.compression=clip(s.flow.load*1.7+(!s.air&&!s.rail?alt*.27:0))
+    else{
+      if(impact>=0&&impact<6)this.compression=max(this.compression,s.impact*impact*Math.exp(1-impact))
+      if(!s.air&&!s.rail&&alt>0)this.compression=max(this.compression,clip(alt*.43))
+    }
     const back=s.contact?clip(((s.dynamics?1.02:.62)-s.t+s.contact.lastPaint)*4)*1.14:0
     const crash=s.dynamics?.spill
     const spread=crash?clip(s.fall*2)*(.54+crash.severity*.44):s.fall?.38:0
@@ -243,7 +250,7 @@ export class Studio{
     lift=this.lift
     // Keep the landing visible while absorbing the first part of a pop
     // in the rider's legs. Tie the horizon to the camera lift on tall banks.
-    const rise=s.flow?.72*alt+.28*this.alt:this.alt*.877
+    const rise=s.trucks?.26*alt+.74*this.alt:s.flow?.72*alt+.28*this.alt:this.alt*.877
     const jolt=crash&&!less?clip(1-(crash.age-crash.lastBang)*6)*crash.severity:0
     const y=ground+1.77+rise+lift+.046*jolt*sin(51*s.t)-.72*zoom
     const f=H*(1.065-.33*close),horizon=H*(.364+.023*close-.081*zoom)-(this.alt*(s.flow?.058:map>=10?.045:.115)+lift)*f/distance

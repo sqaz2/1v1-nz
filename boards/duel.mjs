@@ -6,10 +6,13 @@ const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 const actions = ['jump','flip','trick','manual','boost','brake','hold','reverse']
 const maxTicks = 90 * 300
 export const maxLink = 32768
-export const version = 'ride4.'
+export const version = 'ride5.'
+const spills='ride4.'
 const contacts='ride3.'
 const previous='ride2.'
 const original='ride1.'
+const earlier=[previous,contacts,spills]
+export const rulesFor=link=>link.startsWith(original)?true:earlier.find(v=>link.startsWith(v))||false
 
 export function command(input) {
   const axis = Math.round(clip(input.dir || 0, -1, 1) * 127)
@@ -29,7 +32,7 @@ function unpack(n) {
 export class Tape {
   constructor(id,legacy=false) {
     this.id = id
-    this.format = tour[id]?.town ? legacy===true?original:[previous,contacts].includes(legacy)?legacy:version : original
+    this.format = tour[id]?.town ? legacy===true?original:earlier.includes(legacy)?legacy:version : original
     this.runs = []
     this.ticks = 0
   }
@@ -69,8 +72,8 @@ export function snapshot(s) {
 }
 const invalid = () => { throw Error('Incomplete or incompatible challenge.') }
 export function replay(text) {
-  if (typeof text !== 'string' || text.length > maxLink || ![original,previous,contacts,version].some(v=>text.startsWith(v))) invalid()
-  const legacy=text.startsWith(original)?true:[previous,contacts].find(v=>text.startsWith(v))||false
+  if (typeof text !== 'string' || text.length > maxLink || ![original,...earlier,version].some(v=>text.startsWith(v))) invalid()
+  const legacy=rulesFor(text)
   let pos = version.length
   function next() {
     if (pos >= text.length) invalid()

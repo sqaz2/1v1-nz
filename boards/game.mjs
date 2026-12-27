@@ -1,4 +1,5 @@
 import {restorePaint,savePaint} from './contact.mjs'
+import {sidePop} from './ramps.mjs'
 import {between,remember} from './presentation.mjs'
 import {heightsID,stamps} from './heights.mjs'
 import {races,canEnter,logPort,postRace} from './sailing.mjs'
@@ -9,7 +10,7 @@ import {paceText,routeResult,routeBrief,brief,spotResult,cupBoard,heatResult,spo
 import {dailyRival,dailyWin,dailyTarget,utcDay} from './daily.mjs'
 import {mount} from './shell.mjs'
 import {bankGoals, completed, goalCount, progress, requirement, tasks} from './career.mjs'
-import {Tape, compare, replay, rule, resultLabel, snapshot, split, isBoard} from './duel.mjs'
+import {Tape, compare, replay, rule, resultLabel, snapshot, split, isBoard, rulesFor} from './duel.mjs'
 import {key,readProfile,writeProfile} from './profile.mjs'
 import {Gestures,Zones} from './gestures.mjs'
 import {sports,moves,turnLabels,railStyles} from './sports.mjs'
@@ -257,7 +258,7 @@ const touchGuide=`<div class="thumbGuide">
 </div>`
 function guide(){
   under=state
-  const c=tour[selected],gear=c.gear,ms=moves[gear],manual=turnLabels[gear]
+  const c=under==='pause'?s.c:tour[selected],gear=c.gear,ms=moves[gear],manual=turnLabels[gear]
   const hold='grab'
   let rows=[
     ['Steer','Drag anywhere on the left half. The farther you drag, the sharper the turn. Lift to straighten.'],
@@ -276,7 +277,7 @@ function guide(){
   )
   if(c.town&&(under!=='pause'||s?.contact))rows.push(
     ['Wall stamp','Ride into a wall at speed to paint Call Me Daddy. Steer to pick the exit. Jump into the wall to kick away. A new section adds 320 base points.'],
-    ['Rail exit','Tap jump to pop off a grind. Ride off the end for a smaller hop. Line up with the rail or jump over it from the side. Enter a ramp from its low end.']
+    ['Rail exit','Tap jump to pop off a grind. Ride off the end for a smaller hop. Line up with the rail or jump over it from the side.']
   )
   if(c.map>=10)rows.push(['Lip stall','Swipe down to brake just before you reach the upper edge of a bank. Jump to pop out, or let the board roll back in.'])
   if(c.map===14)rows.push(['Last Sailing','Open Breakwater to race five rivals. Earn two qualifying wins to open the finals. Pause a free ride or score run to pin a line.'])
@@ -305,8 +306,15 @@ function guide(){
       ['Jump button','Jump on the ground, Pop on a rail and Style in the air. Tap just before landing to jump again. Hold Grab in the air or Rim above the pool to catch the edge.']
     )
   }
+  const ramps=modern&&(under!=='pause'||s.trucks)
+  if(ramps){
+    rows.unshift(['Ramp sides','Jump about 3–4 m before the side at cruising speed. Aim along the orange ridge to grind it. Hold Manual as you jump for a wider catch. Land on the concrete to ride the slope.'])
+    const jump=rows.find(row=>row[0]==='Jump')
+    if(jump)jump[1]='Tap the right half. Ride up from the low end for automatic air. On the slope, jump again or roll off the side.'
+  }
   if(currentPad)rows.unshift(['Gamepad','Stick to steer, A to jump or spin, B to flip, X for style, Y to turn back, RT to boost, LT to brake.'])
   dialog('guide',closeBtn+'<small>'+sportOf().name+'</small><h2 id="dialogTitle">How to ride</h2>'+
+    (ramps&&under!=='pause'?button('ramps','Try ramp practice',true):'')+
     (modern?touchGuide:'')+'<div class="guide">'+rows.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'+
     checks()+(modern&&under!=='pause'?button('blooper','Watch blooper'):'')+button('back','Got it',true))
 }
@@ -331,7 +339,7 @@ document.addEventListener('change',e=>{let k=e.target.dataset.option;if(k){
     if(state==='pause')view.draw(s,time,save.suit,ghost,save.reduced)
   }
   if(k==='zones'){
-    if(state==='guide'){if(under==='pause')setLayout(tour[selected]);state=under;guide()}
+    if(state==='guide'){if(under==='pause')setLayout(s.c);state=under;guide()}
     else if(s)setLayout(s.c)
   }
 }})
@@ -357,7 +365,7 @@ function pause(){
   if(cut)return dialog('pause','<small>Rare wipeout</small><h2 id="dialogTitle">Paused</h2>'+
     button('resume','Resume',true)+button('skip',cut.preview?'End replay':'Get up')+button('home','Main menu')+
     soundCheck()+checks())
-  const practice=s.session?'':s.free?(s.c.town?button('endFree','End free ride'):''):!s.duel&&s.c.town?button('free','Start free ride'):''
+  const practice=s.practice?button('ramps','Choose another line'):s.session?'':s.free?(s.c.town?button('endFree','End free ride'):''):!s.duel&&s.c.town?button('free','Start free ride'):''
   const paint=s.contact?.marks.length?'<p>Wall stamps in this park · '+s.contact.marks.length+'</p>':''
   const goals=paint+(s.free||s.duel?'':goalList(s.c,s))
   const lineup=s.port&&!s.session&&!s.duel?portList(s,save.circuit.sailing):s.lines&&!s.session&&!s.duel?routeList(s,save.circuit):''
@@ -366,13 +374,14 @@ function pause(){
 function resume(){
   audio(save.sound);soundIcon();show('run')
   if(cut){prev=performance.now();if(!cut.preview&&!save.bloopers)finishCut()}
-  else if(count<=0)count=.98
+  else if(count<=0&&!(s.practice&&!s.tick))count=.98
   view.resize()
 }
 function back(){
   if(state==='run')pause()
   else if(state==='duelSetup'||state==='handoff')doAction('home')
   else if(state==='pause')resume()
+  else if(state==='ramps'&&s?.practice&&!$('race').hidden){state='run';pause()}
   else if(state==='brief')doAction('hub')
   else if(state==='raceBrief'||state==='drills')doAction('sailing')
   else if(state==='sailing')doAction('hub')
@@ -385,6 +394,16 @@ function coach(text,seconds=2.8){
   $('coach').textContent=text;coachUntil=s.t+seconds
 }
 const soundCheck=()=>'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+'>Sound</label>'
+function rampPractice(){
+  dialog('ramps',closeBtn+'<small>Ross Plaza / Free ride</small><h2 id="dialogTitle">Ramp practice</h2>'+
+    '<p>Pick a line. You’re already lined up at speed. Jump when ready, then steer to pick your exit.</p>'+
+    button('tryCoping','Grind the orange ridge',true)+button('tryBank','Ride across the slope')+
+    button('tryDiagonal','Roll over the crest')+
+    '<p>Use Pause to restart or switch lines. Your saved park stays selected.</p>')
+}
+function tryLine(line){
+  start(9,true,false,null,false,null,null,line)
+}
 function invite(){
   dialog('invite',closeBtn+'<small>Streetline / Bloopers</small><h2 id="dialogTitle">The Nutcracker</h2>'+
     '<p>One bad flip. Sixty seconds of regret. Skip whenever you like.</p>'+
@@ -451,10 +470,18 @@ function playCut(elapsed){
   setText('quote',reelVoice(cut,save.sound&&save.voices))
   view.draw(reelFrame(s,cut.age,save.reduced),time,save.suit,null,save.reduced)
 }
-function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null,scout){
+function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null,scout,practice){
   previousFrame=undefined
   const legacy=duel&&vs?.legacy||false
-  selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist();s=create(i,free,legacy)
+  if(!practice){
+    selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist()
+  }
+  s=create(i,free,legacy)
+  if(practice){
+    s.practice=practice
+    s.x=-8.1;s.v=9.5;s.heading=Math.PI/2-(practice==='tryDiagonal'?.4:0)
+    s.z=practice==='tryBank'?-73.3:practice==='tryDiagonal'?-77.36:-75
+  }
   s.duel=duel;restorePaint(s,storage);s.day=session?.day??utcDay()
   if(s.dynamics)s.dynamics.blood=save.blood
   setText('quote','')
@@ -488,9 +515,13 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   $('race').classList.toggle('sailing',!!s.port?.rival)
   $('discipline').textContent=s.port?.rival?'On clock':{gate:'Gates',race:'Place',park:'Score'}[s.c.kind]
   $('feed').hidden=true;$('air').hidden=true
+  setText('event','');setText('extra','');setText('airtext','')
   $('race').classList.toggle('touch',touch)
-  setText('shout','3')
-  if(session||s.lines&&!duel){coach('',0);hintsActive=false;$('hints').hidden=true}
+  setText('shout',practice?'':'3')
+  if(practice){
+    count=0;hintsActive=false;$('hints').hidden=true
+    coach(launchHint())
+  }else if(session||s.lines&&!duel){coach('',0);hintsActive=false;$('hints').hidden=true}
   else if(s.duel)coach(opponent?'Beat '+resultLabel(opponent):rule(s.c),3)
   else if(s.c.map===10&&s.contact)coach(touch&&save.buttons&&s.dynamics?'Tap Auto up the wall. Hold Rim to grind.':touch?'Jump up the pool wall. Hold lower left to grind the rim.':'Jump up the wall. Hold X to grind the rim.',4)
   else if(s.c.map===10)coach(touch?'Hold lower left at the pool edge to grind. Tap right to pop out.':'Hold X at the pool edge to grind. Jump to pop out.',4)
@@ -665,11 +696,15 @@ function doAction(action,i){
     }
     case 'pin':s.target=i;resume();break
     case 'start':start();break
+    case 'ramps':rampPractice();break
+    case 'tryCoping':case 'tryBank':case 'tryDiagonal':tryLine(action);break
     case 'blooper':invite();break
     case 'watch':beginCut(true);break
     case 'skip':finishCut();break
     case 'next':start(group()[group().findIndex(c=>c.id===selected)+1]?.id??selected);break
-    case 'restart':start(selected,s.free,s.duel,opponent,remote,s.session,s.port?.scout);break
+    case 'restart':if(s.practice)tryLine(s.practice)
+      else start(selected,s.free,s.duel,opponent,remote,s.session,s.port?.scout)
+      break
     case 'duel':duelSetup();break
     case 'daily':dailySetup();break
     case 'takeDaily':start(opponent.id,false,true,opponent,true);break
@@ -705,7 +740,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('change',e=>{if(e.target.dataset.option==='sound'){audio(save.sound);soundIcon()}})
 function event(e){
-  if(e.kind==='stamp')savePaint(s,storage)
+  if(e.kind==='stamp'&&!s.practice)savePaint(s,storage)
   if(save.sound)cue(e.kind,s,e.force)
   if(save.sound&&save.voices&&s.dynamics)quip(s,e.kind)
   if(e.kind==='end'){results();return}
@@ -735,6 +770,9 @@ function event(e){
 function setText(id,value){
   const el=$(id),next=String(value)
   if(el.textContent!==next)el.textContent=next
+}
+function launchHint(){
+  return currentPad?'A or LB to start':touch?save.buttons?'Tap Jump or Auto to start':'Tap Jump to start':'Space or C to start'
 }
 function updateHUD(){
   const c=s.c
@@ -773,6 +811,7 @@ function updateHUD(){
   setText('time',s.port?.rival?'vs '+(s.port.rival.tick/90).toFixed(2):clock(s.stopTick?Math.max(0,(s.stopTick-s.tick)/90):c.town&&!s.free?Math.max(0,c.limit-s.t):s.t))
   if(s.t>feedUntil&&!$('feed').hidden)$('feed').hidden=true
   if(s.t>coachUntil&&$('coach').textContent)$('coach').textContent=''
+  if(s.practice&&!s.tick)setText('coach',launchHint())
   const air=s.air>0
   const spill=s.dynamics?.spill,brace=canBrace(spill)
   const panel=!!(touch&&s.dynamics&&save.buttons&&!currentPad)
@@ -781,7 +820,9 @@ function updateHUD(){
   $('swipes').hidden=!(s.dynamics&&touch&&!currentPad&&save.swipes&&!spill)
   if(!$('swipes').hidden){
     setText('swipes',s.dynamics.wall?'Steer to exit   ·   Hold brake for time':s.rail?'Swipe sideways to switch   ·   Pop to exit':
-      air?'↔ Spin   ↑ Flip   ↓ Grab':s.manual?'Steer to balance    ·    Release to score':
+      s.trucks?.grace?'Jump off the edge':air?'↔ Spin   ↑ Flip   ↓ Grab':s.manual?'Steer to balance    ·    Release to score':
+      s.trucks?.face&&s.trucks.landed?'Carve the slope   ·   Jump to exit':
+      s.trucks&&!s.trucks.face&&sidePop(s)?'Jump onto the ramp':
       s.t<3.5&&panel?'Tap Auto to chain tricks':'Swipe right side    ↑ Boost    ↓ Brake    ↔ Turn')
   }
   if(spill&&!spill.braced&&$('event').textContent==='Wipeout'){
@@ -862,7 +903,7 @@ const scene=$('slope')
 // A dedicated contact point can pop while the other thumb is boosting.
 // It does not release either of the free-form gesture zones.
 function latePop(s){
-  return s.flow.autoExit&&s.flow.grace>0||airtime(s)<.128
+  return s.flow.autoExit&&s.flow.grace>0||s.trucks?.grace>0||airtime(s)<.128
 }
 function pressPop(){
   if(cut||state!=='run'||!s.contact||count>0||s.fall&&!canBrace(s.dynamics?.spill))return
@@ -954,6 +995,10 @@ function frame(now){
       lag+=delta
       while(lag>=step&&!s.done){
         let k=input()
+        if(s.practice&&!s.tick){
+          if(!k.jump){edge={};lag=0;break}
+          coach('',0)
+        }
         if(s.flow&&lag<2*step)previousFrame=remember(s,previousFrame)
         advance(s,tape?tape.sample(k):k);edge={};lag-=step
         if(sessionOver(s))endRide(s)
@@ -983,14 +1028,13 @@ function openChallenge(){
   if(!location.hash.startsWith('#ride'))return
   try{
     const run=replay(location.hash.slice(1))
-    if(tour[run.id].town&&location.hash.startsWith('#ride1.'))run.legacy=true
-    if(location.hash.startsWith('#ride2.'))run.legacy='ride2.'
-    if(location.hash.startsWith('#ride3.'))run.legacy='ride3.'
+    if(tour[run.id].town)run.legacy=rulesFor(location.hash.slice(1))
     selected=run.id;show('home')
     handoff(run,true)
   }catch{notify('That run link is incomplete or from a different game version.')}
 }
 show('home')
+if(query.get('practice')==='ramps'&&sportOf().id==='skate'&&!location.hash)rampPractice()
 if(query.get('reel')==='nutcracker'&&sportOf().id==='skate'&&!location.hash)invite()
 if(query.get('event')==='sailing'&&sportOf().id==='skate'&&!location.hash)dialog('sailing',sailingBoard(save.circuit.sailing,button))
 openChallenge()

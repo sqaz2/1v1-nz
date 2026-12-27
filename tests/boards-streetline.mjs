@@ -45,7 +45,10 @@ test('Auto upgrades a rail hop and buffers a last-frame touch across touchdown',
   assert(s.flow.autoExit)
   assert.match(combo(s),/Rail out \+ Kickflip/)
   for(const id of [18,19]){
-    const t=approach(id,273)
+    const t=approach(id,260)
+    // The approach speed depends on the grade. Find the last airborne
+    // tick instead of assuming a fixed arrival time at the first kicker.
+    while(t.air&&clearance(t,{})>=1/90)advance(t)
     assert(t.air>0&&clearance(t,{})<.02)
     assert.equal(combo(t),'Kickflip + Grab')
   }

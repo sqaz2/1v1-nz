@@ -15,7 +15,7 @@ for(const c of prev.tour){
  for(let cycle=0;cycle<4;cycle++){
    const inputs=new pv.Tape(c.id)
    const tape=inputs.encode()
-   const legacy=c.town&&(tape.startsWith('ride1.')?true:['ride2.','ride3.'].find(v=>tape.startsWith(v))||false)
+   const legacy=c.town&&nv.rulesFor(tape)
    const run=prev.create(c.id),next=now.create(c.id,false,legacy)
    let n=0,dir=0,rng=prev.rand(c.seed+cycle)
    while(!run.done&&n<27000){

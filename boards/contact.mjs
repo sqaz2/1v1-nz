@@ -49,7 +49,7 @@ export function solids(s,ox,oz,dir){
   const f=s.flow
   if(s.rail||s.fall)return
   const y=s.air||max(f.release,f.approach)
-  if(y>1.48)return
+  if(y>(s.trucks?1.92:1.48))return
   for(const o of s.obs){
     if(o.type!=='rail'&&o.type!=='ramp')continue
     const x=s.x-o.x,z=s.z-o.z,L=o.length*.5
@@ -70,13 +70,25 @@ export function solids(s,ox,oz,dir){
       glance(s,o.sin*side,o.cos*side,dir,o)
       continue
     }
-    if(abs(prev)<w-1e-6||abs(du)<.00001||abs(v)>L)continue
+    // A skater may turn back towards the wall while already inside the
+    // wheel clearance margin, or descend through it beside the ramp.
+    // Sweep the panel itself too, without pushing a rider off the top.
+    const inner=s.trucks&&!rail&&abs(prev)<w-1e-6&&abs(prev)>=o.r-1e-6&&abs(u)<o.r
+    const stop=inner?o.r:w
+    if(abs(prev)<stop-1e-6||abs(du)<.00001||abs(v)>L)continue
     const side=sign(prev)
-    const at=before+dv*clip((w*side-prev)/du,0,1)
+    const crossing=clip((stop*side-prev)/du,0,1)
+    const at=before+dv*crossing
     if(abs(at)>L)continue
     const top=rail?(o.ledge?.694:.715):panel(o,at)
-    if(top<.055||y+.015>=top)continue
-    const shift=side*(w+.001)-u
+    if(s.trucks&&!rail){
+      // Test the actual instant the wheels cross the side plane. A board
+      // rising past the wall and one falling into it need different answers.
+      const dt=crossing/90,base=groundY(s.c,o.x,o.z)-groundY(s.c,ox,oz)
+      const clearance=y+(s.air?s.vy*dt-.5*f.gravity*dt*dt:0)
+      if(top+base<.055||clearance+.015>=top+base)continue
+    }else if(top<.055||y+.015>=top)continue
+    const shift=side*(stop+.001)-u
     s.x+=o.cos*shift;s.z-=o.sin*shift
     glance(s,side*o.cos,-side*o.sin,dir,o)
   }

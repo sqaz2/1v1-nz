@@ -1,3 +1,5 @@
+import {panel} from './contact.mjs'
+import {capHeight} from './ramps.mjs'
 import {flatPaint} from './paint.mjs'
 import {skidCanvas} from './skids.mjs'
 import {currentStamp,stamps,crossingGuide,pinRoute} from './heights.mjs'
@@ -132,7 +134,7 @@ export class Plaza{
     const {g,W,H}=view,c=s.c
     let [sky,sun,base,light,brick,paint]=this.colors
     let alt=altitude(s)
-    if(!alt){
+    if(!alt&&!s.trucks){
       for(let o of s.obs)if(o.type==='ramp'){
         let [a,d]=loc(o,s)
         if(abs(a)<o.r&&abs(d)<o.length*.5)alt=1.28*(1-abs(d)*2/o.length)
@@ -457,23 +459,31 @@ export class Plaza{
         line(Q(-a,-.32,2.75),Q(a,-.32,2.75),lime,k*.105)
       }
       if(o.type==='ramp'&&d>-4){
-        const half=o.length*.5,top=1.29
+        const half=o.length*.5,baseY=groundY(c,o.x,o.z)
+        const deck=(side,v,h=panel(o,v))=>{
+          const x=o.x+side*ca+v*sa,z=o.z-side*sa+v*ca
+          return P(x,z,h+baseY-groundY(c,x,z))
+        }
         poly('#15243e47',Q(-r-1.2,-half-.5),Q(r-.6,-half-.5),Q(r,half),Q(-r-1,half))
-        for(let j of [-1,1]){
-          poly(black,Q(j*r,-half),Q(j*r,half),Q(j*r,0,top))
-          poly(j===1?'#a57245':'#c48b52',Q(-r,half*j),Q(r,half*j),Q(r,0,top),Q(-r,0,top))
-          for(let n=1;n<=6;n++){
-            let f=n/7
-            line(Q(-r,j*half*f,top*(1-f)),Q(r,j*half*f,top*(1-f)),'#523a32aa',1)
+        const far=sa*si+ca*co>=0?1:-1
+        for(const j of [far,-far]){
+          for(let n=0;n<6;n++){
+            const a=half*j*n/6,b=half*j*(n+1)/6
+            for(const side of [-r,r]){
+              poly('#354460',deck(side,a,0),deck(side,b,0),deck(side,b),deck(side,a))
+            }
+            poly(j===1?'#a57245':'#c48b52',deck(-r,b),deck(r,b),deck(r,a),deck(-r,a))
+            line(deck(-r,b),deck(r,b),'#523a32aa',1)
+            for(const side of [-r,r])line(deck(side,b),deck(side,a),n%2?'#fff6dd':'#ff5718',max(1,k*.11))
           }
-          for(let b of [-1,1])poly(black,Q(b*r,half*j),Q(b*(r-.3),half*j),Q(b*(r-.3),0,top),Q(b*r,0,top))
-          poly(c.edge,Q(-r,0,top),Q(r,0,top),Q(r,j*.71,top*.86),Q(-r,j*.71,top*.86))
-          for(let u of [1.3,2.7]){
-            let v=u+.83
-            poly('#fff9e5',Q(-1.59,v*j,top*(1-v/half)),Q(0,u*j,top*(1-u/half)),Q(1.59,v*j,top*(1-v/half)),Q(0,(u+.5)*j,top*(1-(u+.5)/half)))
+          for(const u of [1.3,2.7]){
+            const v=u+.83
+            poly('#fff9e5',deck(-1.59,v*j),deck(0,u*j),deck(1.59,v*j),deck(0,(u+.5)*j))
           }
         }
-        line(Q(-r,0,top),Q(r,0,top),lime,max(1.3,k*.088))
+        const a=deck(-r,0,capHeight),b=deck(r,0,capHeight)
+        line(a,b,'#4b5366',max(2.5,k*.21))
+        line(a,b,'#ff5718',max(1.7,k*.135))
       }
       if(o.type==='rail'&&d>-8){
         let b=o.length*.5
@@ -506,11 +516,12 @@ export class Plaza{
         g.globalAlpha=.31;rider(g,x,y,k,{...ghost,c},2,t,(c.gear==='skate'?1:0)+angle-ghost.heading);g.globalAlpha=1
       }
     }
-    let [x,y,k]=P(s.x,s.z)
-    let shadow=(dx,dz)=>P(s.x+dx,s.z+dz)
+    const shadowHeight=s.trucks?.face?alt:0
+    let [x,y,k]=P(s.x,s.z,shadowHeight)
+    let shadow=(dx,dz)=>P(s.x+dx,s.z+dz,shadowHeight)
     let cast=1+alt*.35
     poly('#10183354',shadow(-.25,-.16),shadow(-cast-.34,-cast*.65),shadow(-cast-.25,-cast*.95),shadow(-cast+.24,-cast*.97),shadow(-cast+.34,-cast*.57),shadow(.31,-.12))
-    softShadow(g,x,y,k,alt,-.08)
+    softShadow(g,x,y,k,alt-shadowHeight,-.08)
     if(!s.air)disk(g,x,y,k*.48,'#14213344',.09*k)
     let p=P(s.x,s.z,alt)
     if(s.dynamics?.spill){
@@ -518,7 +529,8 @@ export class Plaza{
       const deck=P(b.x,b.z,b.y-groundY(c,b.x,b.z))
       if(deck[3]>.65)rider(g,deck[0],deck[1],deck[2],{c,deckOnly:true,flip:b.pitch},suit,t,1.02+angle-b.yaw)
       rider(g,p[0],p[1],k,s,suit,t,(1.02+angle-s.heading)*(1-zoom)+.26*zoom)
-    }else drawBoarder(g,p[0],p[1],k,s,suit,t,true)
+    }else if(s.trucks&&(s.trucks.face||s.flow.load>.025))rider(g,p[0],p[1],k,s,suit,t)
+    else drawBoarder(g,p[0],p[1],k,s,suit,t,true)
     if(!less&&s.rail)sparks(g,p[0],p[1],k,t)
     let sunX=(1216/2048-off)*sw
     lightPass(g,W,H,s,sunX<-.27*W?sunX+sw:sunX,c.map<5)

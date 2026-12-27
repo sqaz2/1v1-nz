@@ -4,12 +4,14 @@ import {doubles,styleMove,moves} from './sports.mjs'
 import {groundY} from './lines.mjs'
 import {flightTime,groundRamp} from './skating.mjs'
 import {bowlAir,transition} from './contact.mjs'
+import {sidePop} from './ramps.mjs'
 const {min,abs,sin,cos}=Math
 const step=1/90
 // Catch a slightly early thumb press on approach. Probe a private copy
 // because transition records the chosen flight and rim cooldown.
 function runUp(s,k){
   if(s.v<3||s.rail||s.stall||s.dynamics.wall||s.flow.grace>0)return false
+  if(s.trucks&&sidePop(s))return false
   const p={...s,contact:{...s.contact},flow:{...s.flow}}
   const dx=sin(s.heading)*s.v,dz=cos(s.heading)*s.v
   for(const t of [step,.1,.2,.29]){
@@ -70,7 +72,7 @@ export class TrickAssist{
         else k.jump=true
         return k
       }
-      if(s.flow.autoExit&&s.flow.grace>0){k.jump=true;return k}
+      if(s.flow.autoExit&&s.flow.grace>0||s.trucks?.grace){k.jump=true;return k}
       // Use the same landing buffer as Jump. Carry the one-shot assist
       // across the ground tick, only for an explicit tap near touchdown.
       if(flightTime(s)<.128){

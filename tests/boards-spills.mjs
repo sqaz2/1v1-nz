@@ -221,8 +221,8 @@ test('slide interpolation is read-only and both skins render full falls, board f
   }
   assert(frames>=60)
 })
-test('only the current challenge format applies brace and retains an exact replay',()=>{
-  for(const legacy of [true,'ride2.','ride3.',false]){
+test('both challenge formats since ride4 apply brace and retain an exact replay',()=>{
+  for(const legacy of [true,'ride2.','ride3.','ride4.',false]){
     const s=create(9,false,legacy),tape=new Tape(9,legacy)
     let braced=0
     while(!s.done){
@@ -230,7 +230,7 @@ test('only the current challenge format applies brace and retains an exact repla
       braced+=s.events.filter(e=>e.kind==='brace').length
       s.events=[]
     }
-    assert.equal(braced,legacy?0:1)
+    assert.equal(braced,legacy&&legacy!=='ride4.'?0:1)
     assert.deepEqual(snapshot(s),replay(tape.encode()))
   }
 })

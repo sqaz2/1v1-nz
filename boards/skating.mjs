@@ -1,6 +1,7 @@
 // Streetline 2. Distances are metres, angles are radians. These functions
 // run on the 90 Hz simulation clock. The renderer never supplies motion.
 import {groundY} from './lines.mjs'
+import {capHeight,faceAt,rampTime,settle} from './ramps.mjs'
 const {PI,abs,sin,cos,min,max,hypot,exp,sign}=Math
 const clamp=(x,a=0,b=1)=>max(a,min(b,x))
 const smooth=t=>{const u=clamp(t);return u*u*(3-2*u)}
@@ -8,13 +9,14 @@ const toward=(x,target,hz,dt)=>target+(x-target)*exp(-hz*dt)
 const wrap=a=>Math.atan2(sin(a),cos(a))
 export function newMotion(){
   return {vert:null,autoExit:false,blocked:null,plant:0,plantSide:0,gravity:22,skid:0,slip:0,bend:0,wind:0,preload:0,stance:0,offset:0,
-    pitch:0,tuck:0,nose:0,kick:0,release:0,grab:0,guide:0,approach:0,grindYaw:0,roll:0,pump:0,
+    pitch:0,cross:0,load:0,tuck:0,nose:0,kick:0,release:0,grab:0,guide:0,approach:0,grindYaw:0,roll:0,pump:0,
     rebound:0,held:0,buffer:0,grace:0,railHeight:0,curveX:0,curveZ:0,landingTurn:0}
 }
 export function flightTime(s){
   const g=s.flow.gravity
   // Stable root even at the bottom of a fast descent.
-  return (s.vy+Math.sqrt(max(0,s.vy*s.vy+2*g*s.air)))/g
+  const flat=(s.vy+Math.sqrt(max(0,s.vy*s.vy+2*g*s.air)))/g
+  return s.trucks&&s.air&&!s.flow.vert?rampTime(s,flat):flat
 }
 export function arc(s,kind,power,height){
   const f=s.flow
@@ -59,7 +61,10 @@ export function movement(s,k,dt,dir){
   else if(s.rail)s.v=max(5.4,s.v-.48*dt)
   else if(!s.air){
     let grade=0
-    if(c.map>=10){
+    if(s.trucks?.face){
+      const g=s.trucks.grade
+      grade=g/hypot(1,g)
+    }else if(c.map>=10){
       const dx=sin(s.heading)*.36,dz=cos(s.heading)*.36
       const rise=groundY(c,s.x+dx,s.z+dz)-groundY(c,s.x-dx,s.z-dz)
       grade=rise/hypot(.72,rise)
@@ -76,8 +81,11 @@ export function movement(s,k,dt,dir){
   // The trucks load progressively, respond quickly to a countersteer and
   // centre faster than they turn in. At speed a full carve needs more room.
   const fast=clamp((s.v-8)/12)
-  const turnRate=s.air?.67:hard?3.74:2.52-.72*fast
-  const target=s.rail||f.plant>.17?0:dir*turnRate
+  // Small thumb movements trim a line. Give a fully committed air turn
+  // more authority, with the velocity still trailing the nose of the deck.
+  const turnRate=s.air?(s.trucks?1.06:.67):hard?3.74:2.52-.72*fast
+  const steer=s.trucks&&!hard?dir*(.8+.2*abs(dir)):dir
+  const target=s.rail||f.plant>.17?0:steer*turnRate
   const response=!dir?26:dir*s.angleSpeed<0?29:16.5
   s.angleSpeed=toward(s.angleSpeed,target,response,dt)
   s.lean=toward(s.lean,dir*(s.air?.53:1),13,dt)
@@ -96,7 +104,9 @@ export function moveFree(s,dt){
   const a=s.dynamics?.wall?.exit??(s.heading+s.flow.slip)
   const d=s.v*dt,x=sin(a)*d,z=cos(a)*d
   let u=1
-  if(!s.air&&s.c.map===10){
+  if(!s.air&&s.trucks?.face){
+    u=1/hypot(1,s.trucks.grade)
+  }else if(!s.air&&s.c.map===10){
     // Speed runs along the concrete. The nearly vertical last triangles
     // of the bowl need a much shorter horizontal step than the flat.
     const y=groundY(s.c,s.x,s.z)
@@ -115,6 +125,7 @@ export function moveFree(s,dt){
 }
 export function groundRamp(s,descending=false){
   if(s.air&&!descending||s.rail||s.fall)return 0
+  if(s.trucks)return faceAt(s)?.h||0
   let top=0
   for(const o of s.obs){
     if(o.type!=='ramp')continue
@@ -160,7 +171,7 @@ export function catchRail(s,o){
   f.grindYaw=s.contact?wrap(f.grindYaw+match):match
   s.heading-=match
   s.angleSpeed=0;s.balance=0;s.turnBack=0;f.slip=0
-  f.railHeight=max(f.guide,s.landingTime===s.t?.68:0)
+  f.railHeight=o.crest?f.approach:max(f.guide,s.landingTime===s.t?.68:0)
   f.rebound=0
   f.guide=0;f.approach=0
   s.v=max(4.1,s.v*(1-.24*(1-abs(cos(f.grindYaw)))))
@@ -212,17 +223,22 @@ export function deflect(s,blockX,blockZ){
 }
 export function finishMotion(s,dt){
   const f=s.flow
-  const previous=f.approach
-  // A diagonal approach can cross the full side of a kicker in one tick.
-  // Limit the vertical travel of the trucks, including a sideways roll-off.
-  f.approach=s.air||s.rail?0:clamp(groundRamp(s),max(0,previous-11*dt),previous+10*dt)
-  const grade=Math.atan2(f.approach-previous,max(.04,s.v*dt))
-  f.pitch=toward(f.pitch,s.air||s.rail?0:clamp(-grade,-.42,.42),18,dt)
+  if(s.trucks){
+    settle(s,dt)
+    f.approach=s.trucks.face?.h||0
+  }else{
+    const previous=f.approach
+    f.approach=s.air||s.rail?0:clamp(groundRamp(s),max(0,previous-11*dt),previous+10*dt)
+    const grade=Math.atan2(f.approach-previous,max(.04,s.v*dt))
+    f.pitch=toward(f.pitch,s.air||s.rail?0:clamp(-grade,-.42,.42),18,dt)
+  }
   f.wind=toward(f.wind,clamp((s.v-s.c.base+1)/8),7,dt)
   f.tuck=toward(f.tuck,s.air?clamp(s.air*.95)*.52+.09:0,20,dt)
   f.nose=toward(f.nose,s.air&&!s.turn?clamp(s.vy*.038,-.11,.28):0,21,dt)
   f.kick=toward(f.kick,s.push?sin(s.push*PI)**2:0,24,dt)
-  if(s.rail?.curve&&!s.lines){
+  if(s.rail?.crest){
+    f.railHeight=max(0,capHeight+groundY(s.c,s.rail.x,s.rail.z)-groundY(s.c,s.x,s.z))
+  }else if(s.rail?.curve&&!s.lines){
     f.rimWorld=min(.082,f.rimWorld+13.5*dt)
     f.railHeight=max(0,f.rimWorld-groundY(s.c,s.x,s.z))
   }else f.railHeight=s.rail?min(.68,f.railHeight+dt*5.5):0

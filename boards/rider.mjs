@@ -25,12 +25,13 @@ export function rider(ctx,x,y,scale,r,suit=0,clock=0,angle=null){
   const gear=r.c?.gear||r.gear||'snow',skate=gear==='skate'
   let style=r.style||0,kick=Math.abs(sin(style*.5)),manual=(r.rail||r.air)?0:r.weight??clip((r.manual||0)*6)
   let sway=(r.sway||0)*manual
-  const crouch=.029*sin(clock*6)+.067+manual*.085+air*.13+Number(!!r.boosting)*.14+grab*.16
+  const spring=r.trucks&&!q?r.flow.load:0
+  const crouch=.125*spring+.029*sin(clock*6)+.067+manual*.085+air*.13+Number(!!r.boosting)*.14+grab*.16
   const grind=r.railStyle||0
   const press=grind?(grind===1?1:-1):0
   const yaw=(angle??(1.02-lean*.47+(slide?(skate?(grind===1?-.98:.45):grind?.41:-.99):0)+air*-.34))+(r.spin||0)+fall*7+(r.move==='Cork 360'?style:0)
-  const pitch=(skate&&grind===1?0:press*.23)+(r.flip||0)+fall*5+air*.1- .325*manual+(r.move==='Rodeo'?style:0)
-  const tilt=press*.18+lean*.42+sway*.37+fall*2.2+air*.19+kick*({Method:-.89,Tabletop:1.12,'Cork 360':.62,Rodeo:-.76}[r.move]||0)
+  const pitch=(r.trucks&&!q?r.flow.pitch:0)+(skate&&grind===1?0:press*.23)+(r.flip||0)+fall*5+air*.1- .325*manual+(r.move==='Rodeo'?style:0)
+  const tilt=(r.trucks&&!q?-r.flow.cross:0)+press*.18+lean*.42+sway*.37+fall*2.2+air*.19+kick*({Method:-.89,Tabletop:1.12,'Cork 360':.62,Rodeo:-.76}[r.move]||0)
   let ca=cos(yaw),sa=sin(yaw)
   const cb=cos(pitch),sb=sin(pitch),cc=cos(tilt),sc=sin(tilt)
   const faces=[],pivot=.76-crouch, view=angle===null?.265:.075, small=scale<32

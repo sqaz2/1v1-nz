@@ -85,7 +85,8 @@ function slide(s,p,v,radius,above,dt,deck){
     const x=p.x-o.x,z=p.z-o.z
     if(abs(x)+abs(z)>o.length+2*o.r+2)continue
     const w=o.type==='rail'?(o.ledge?.625:.085):o.r
-    const top=o.type==='rail'?.71:panel(o,x*o.sin+z*o.cos)
+    const top=o.type==='rail'?.71:panel(o,x*o.sin+z*o.cos)+
+      (s.trucks?groundY(c,o.x,o.z)-groundY(c,p.x,p.z):0)
     if(abs(x*o.cos-z*o.sin)<=w&&abs(x*o.sin+z*o.cos)<=o.length*.5){
       v.support=max(v.support,top)
     }

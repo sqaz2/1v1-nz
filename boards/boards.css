@@ -352,6 +352,10 @@
   #race.touch.withDeck #swipes,#race.touch.withDeck #air,#race.touch.withDeck #quote:not(:empty),#race.touch.withDeck #coach:not(:empty){
     bottom:calc(var(--pad-y) + var(--key-h) + 6px);max-width:39vw;white-space:normal
   }
+  /* Keep the point of contact between deck and ramp visible on phones. */
+  #race.touch.withDeck:not(.inAir) #swipes,#race.touch.withDeck #coach:not(:empty),#race.touch.withDeck #air{
+    bottom:calc(var(--pad-y) + clamp(36px,10.5vh,52px));padding:4px 9px
+  }
   #race.touch.withDeck #swipes{font-size:clamp(11px,1.8vw,14px)}
   #race.touch.withDeck .velocity strong{font-size:clamp(22px,7vh,31px)}
   #race.touch.withDeck #feed.stamp{top:21%}

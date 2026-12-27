@@ -2,6 +2,31 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
+## Milestone 10 · Rideable ramp sides
+
+Open [Ramp practice](https://1v1.nz/streetline/?practice=ramps) or choose **How to ride → Try ramp practice**. Ross Plaza lines up the skater at 34 km/h. Tap **Jump** or **Auto** to move. **Pause → Restart** resets that approach. **Choose another line** changes the angle. Practice leaves your selected park, wall stamps and career records intact.
+
+| Line | What to try |
+| --- | --- |
+| Grind the orange ridge | Jump parallel to the orange strip. Hold Manual as you jump for a wider catch. Tap Slide or 5-0 to switch, then steer and tap Pop to leave. |
+| Ride across the slope | Jump onto the concrete beside the strip. Steer downhill to pick up speed. Jump again or roll off the side into a drop. |
+| Roll over the crest | Land at an angle on the near face and roll down the other side. Keep the same line to watch the deck change its lean. |
+
+In free ride, try jumping about 3–4 metres before a ramp side at cruising speed. A faster approach needs more room. Low jumps meet the solid side panel. Riding up from a low end still launches you at the top. Tap Jump on the climb for more height.
+
+### Handling and compatibility
+
+- Wheels follow the same six sections per face as the rendered ramp. Landing projects speed onto the downhill slope. A sideways roll-off preserves forward momentum and gives roughly 0.12 seconds to pop. Air time, buffered jumps and Auto account for the height of the landing.
+- Light steering makes smaller corrections. Full steering changes the line more quickly in the air. The board banks ahead of contact, knees compress on landing and the camera follows the rise gradually. Auto graphics lowers resolution sooner when a phone misses several frames.
+- Streetline records new challenges as `ride5.`. Older links from `ride1.` through `ride4.` retain their own handling on replay and rematch. Frostline, save keys, records, kits, gestures and button assignments are unchanged.
+
+### Release checks
+
+- The board suite passed 91 tests. The ramp checks include 1,096 isolated jumps covering 137 kickers in both directions, two landing surfaces and both Jump and Auto. Another 192 jumps used the full Ross Plaza map at eight speeds. The three practice paths matched at 30, 60, 90, 120 and 144 Hz in simulation.
+- Extended motion checks covered 275 runs and 2,396,250 physics ticks. Replay comparisons against [Milestone 9](https://github.com/sqaz2/1v1-nz/commit/767466177dd3922f94937e24edf528a6ae25a925) matched all 80 runs across 599,694 ticks.
+- Chromium checks covered touch in portrait and landscape, keyboard, restarting, changing lines, saved profile retention, stamps, grind exits, the blooper, challenges and Frostline. Graphics checks covered WebGL, software 3D and Classic 2D. Refresh rate tests do not measure frame rates on physical phones.
+- The arcade build and type check passed. The Bomberman takeover test at `tests/bomberman-live.mjs:36` also fails on the unchanged Milestone 9 source.
+
 ## Milestone 9 · Thumb controls, Auto tricks and The Nutcracker
 
 Open [Ross Plaza](https://1v1.nz/streetline/?course=9), choose **Free ride** and hold the cyan **Auto** button as you approach the first ramp. A straight line gives you a kickflip, a varial kickflip and a grab. Steer left or right to change the style. In [Trestle Bowls](https://1v1.nz/streetline/?course=15), tap Auto on the way up the pool wall for enough air to add a spin. Hold **Rim** on descent to catch the edge.

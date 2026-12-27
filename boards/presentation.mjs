@@ -6,7 +6,7 @@ const delta=x=>atan2(sin(x),cos(x))
 const position=['x','z','v','lean','weight','sway','balance','manual','fall','vy']
 const rotations=['heading','spin','flip','style','wheel']
 const loose=['x','y','z','wheel','yaw','pitch','tilt']
-const pose=['plant','guide','release','railHeight','roll','grab','pump','stance','slip','skid','bend','pitch','grindYaw','tuck','wind','nose','kick']
+const pose=['plant','guide','release','railHeight','roll','grab','pump','stance','slip','skid','bend','pitch','cross','load','grindYaw','tuck','wind','nose','kick']
 export function remember(s,p={}){
   for(const k of position)p[k]=s[k]
   for(const k of rotations)p[k]=s[k]||0
