@@ -1,7 +1,7 @@
 import {groundY} from './lines.mjs'
 import {bank,centre,height,rand,clip,mix} from './tour.mjs'
 import {SNOW,PAVING,GRIT,OAK,PINE,NEEDLES,SIGN,STATIC,EMIT,CHROME,GLASS,CUT,hex,tint} from './mesh.mjs'
-const {PI,sin,cos,abs,floor,ceil,hypot}=Math
+const {PI,sin,cos,abs,floor,ceil,hypot,max,min}=Math
 const ink=0x202f43,white=0xf7fbff,metal=0x98a6b5,sides=[-1,1],orange=0xfe5718
 export function label(m,x,y,z,w,h,id){
   let l=x-w/2,r=x+w/2
@@ -271,4 +271,25 @@ function summitArch(m,s,z,split){
   m.box(0,9.24,0,2*w+1,.19,.62,ink)
   label(m,0,9.42,-.29,10.5,1.32,3)
   m.pop()
+}
+
+// The ray from the rear truck to the chase camera may pass through a
+// ramp or a solid coping block even when the road itself is clear.
+export function chaseLift(s,sn,cs,distance,ground,alt){
+  let lift=0
+  const nearby=s.port?s.obs.filter(o=>(o.type==='ramp'||o.ledge)&&
+    abs(o.x-s.x)<o.length/2+10&&abs(o.z-s.z)<o.length/2+10):[]
+  for(const f of [1,.94,.84,.74,.64,.54,.44,.34,.24]){
+    const x=s.x-sn*distance*f,z=s.z-cs*distance*f
+    let extra=0
+    for(const o of nearby){
+      const a=(x-o.x)*o.cos-(z-o.z)*o.sin,d=abs((x-o.x)*o.sin+(z-o.z)*o.cos)
+      if(d>=o.length*.5||abs(a)>(o.ledge?.67:o.r))continue
+      extra=max(extra,o.ledge?.694:1.32*(1-d*2/o.length)**1.55)
+    }
+    const behind=groundY(s.c,x,z)
+    lift=max(lift,min(4.8,(behind-ground+.12)/f-1.29-alt*.84/f))
+    if(extra)lift=max(lift,min(3.4,(behind+extra-ground-.29-alt*.86)/f-1.34))
+  }
+  return lift
 }

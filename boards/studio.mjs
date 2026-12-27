@@ -4,7 +4,7 @@ import {height,bank,bend,clip,mix,altitude,ghostAt,rand} from './tour.mjs'
 import {accelerator} from './gpu.mjs'
 import {Mesh,GHOST,STATIC,CONTACT} from './mesh.mjs'
 import {athlete} from './athlete.mjs'
-import {features,approach,alpine} from './terrain.mjs'
+import {features,approach,alpine,chaseLift} from './terrain.mjs'
 import {district} from './district.mjs'
 import {loadMaterials} from './materials.mjs'
 import {mapInset} from './town.mjs'
@@ -12,7 +12,7 @@ import {halo,sparks} from './light.mjs'
 
 const {sin,cos,PI,abs,max,min,hypot}=Math
 function sky(g,w,h,yaw,horizon,s,skies,t){
-  const map=s.c.map,night=map===7||s.id===8,dusk=map===3||map===8||map===12||map===2||s.id===5||s.id===1||s.id===6
+  const map=s.c.map,night=map===7||s.id===8,dusk=map===3||map===8||map===14||map===12||map===2||s.id===5||s.id===1||s.id===6
   const src=map?(dusk||night?skies.venice_sunset:skies.kloofendal_48d_partly_cloudy_puresky):skies.lago_disola
   g.fillStyle=night?'#1d284b':dusk?'#f6cfa8':'#bed7ed'
   g.fillRect(0,0,w,h)
@@ -91,6 +91,12 @@ function rig(m,s,street,p,suit,alt,yaw,detail,touch){
   if(s.c.map>=10&&!p.air&&!p.rail){
     const [pitch,bank]=slope(s.c,p.x,p.z,yaw)
     incline+=pitch*.74;roll=bank*.74
+  }
+  // Match the wheelbase to the cap of a ledge. On a narrow rail, a
+  // boardslide rests on the underside of the deck, a grind on its axles.
+  if(street&&p.rail&&detail&&s.lines){
+    const top=p.rail.ledge?.694:.715
+    alt=top-(p.rail.ledge?.001:p.railStyle===1?.087:.025)
   }
   m.push(p.x,y+alt,p.z,yaw,incline,roll)
   athlete(m,p,suit,street,detail,touch)
@@ -192,7 +198,7 @@ export class Studio{
     }
     const budget=graphics==='speed'?315000:graphics==='detail'?2200000:this.budget
     const fast=budget<410000
-    const night=s.id===8||map===7,dusk=[1,5,6].includes(s.id)||map===2||map===3||map===8||map===12
+    const night=s.id===8||map===7,dusk=[1,5,6].includes(s.id)||map===2||map===3||map===8||map===14||map===12
     const fog=map===11?0x9c8273:s.id===4?0xc3d5e1:night?0x3a396a:dusk?0xe1adb0:street?0xc0d4e4:0xbecee0
     const range=map===11?173:s.id===4?67:street?216:243
     const aim=street?s.heading:Math.atan(bend(s.c,s.z+12))*.63+s.lean*.09
@@ -209,13 +215,7 @@ export class Studio{
     this.pull=mix(this.pull,follow,dt?1-Math.exp(-dt*6):1)
     const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+this.pull
     const x=s.x-distance*sn,z=s.z-distance*cs
-    let lift=0
-    if(map>=10){
-      for(let f of [1,.94,.84,.74,.64,.54,.44,.34,.24]){
-        const behind=groundY(s.c,s.x-sn*distance*f,s.z-cs*distance*f)
-        lift=max(lift,min(4.8,(behind-ground+.12)/f-1.29-this.alt*.84/f))
-      }
-    }
+    let lift=map>=10?chaseLift(s,sn,cs,distance,ground,this.alt):0
     // Rise immediately over a lip, release gradually on the downhill side.
     this.lift=max(lift,mix(this.lift,lift,dt?1-Math.exp(-dt*9):1))
     lift=this.lift

@@ -1,3 +1,4 @@
+import {portLink} from './manifest.mjs'
 // Menus share local career data with both sports. All titles and directions
 // come from the district definition, never from URL or profile strings.
 import {spots,has,howMany} from './breakwater.mjs'
@@ -37,7 +38,7 @@ export function sponsorBoard(data,day,button){
       }).join('')
   }).join('')
   return '<div class="poster">'+headline('Streetline   /   '+count+' of 10 lines','Breakwater')+'</div>'+
-    '<p>Pick a line for a 15-second sponsor run. Complete a sponsor’s set to earn their kit. Score runs also count.</p>'+
+    portLink(data.sailing)+'<p>Pick a line for a 15-second sponsor run. Complete a sponsor’s set to earn their kit. Score runs also count.</p>'+
     '<button class="btn primary" data-do="brief" data-id="'+next+'">'+(count===10?'Replay':'Next')+' · '+spots[next].name+'</button>'+
     button('district','Full district · 2 min 30')+button('cup','Harbour Open · 3 heats')+
     '<div class="contract"><strong>Featured today</strong><small>'+Math.min(3,data.days)+' / 3 days · Daybreak</small></div>'+

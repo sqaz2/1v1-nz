@@ -105,8 +105,8 @@ export function clearSpot(s,id){
 export function landedLine(s,spins,flips,grab,moves,exit){
   const id=s.takeoff?.spot
   if(exit&&s.lastRail?.spot===5&&s.railDist-s.railEntry>=4)clearSpot(s,5)
-  if(id===undefined||s.takeoff.type!=='ramp')return
-  const o=spots[id]
+  if(!spots[id]||s.takeoff.type!=='ramp')return
+  const o=s.port?s.takeoff:spots[id]
   // Clear the painted landing stripe in the direction of takeoff. Riding
   // over the ramp, popping from flat or bailing mid-trick never counts.
   if((s.z-o.z)*s.launchDir<8||abs(s.x-o.x)>8)return

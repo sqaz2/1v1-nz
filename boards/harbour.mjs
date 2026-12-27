@@ -1,5 +1,8 @@
+import {footTraffic} from './footpaths.mjs'
 // Breakwater. Road paint, surfacing and contact geometry share district metres.
-import {harbourY as floorY,spots,has,traffic,bendPoints} from './breakwater.mjs'
+import {heightsY,roofStops} from './heights.mjs'
+import {quay} from './quay.mjs'
+import {harbourY,spots,has,traffic,bendPoints} from './breakwater.mjs'
 import {pedestrian} from './skinner.mjs'
 import {FRONT,PAVERS,WALL,ASPHALT,PAVING,WEAR,BRICK,METAL,WINDOWS,SHUTTER,STATIC,CHROME,EMIT,GLASS,CONTACT,tint} from './mesh.mjs'
 const {min,max,abs,hypot,sin,cos,PI}=Math
@@ -12,23 +15,30 @@ function plaque(m,x,y,z,w,h,row){
   m.quad([x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],0xadadad,FRONT,.994,.243,[0,0,-1],.003,.004+.25*row)
 }
 function road(m,s,visible){
+  const floorY=s.port?heightsY:harbourY
   const stops=[0,5.8,11,13,29,51,58,74,90,104,106,108,110,112,113,123,125,127,129,132]
   const rows=[0,16,32,41,53,64,80,96,112,124,137,149,155,157,159,161,164]
   const xs=stops.slice(1).reverse().map(x=>-x).concat(stops)
   const zs=rows.slice(1).reverse().map(x=>-x).concat(rows)
-  for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
-    let x=xs[i-1],u=xs[i],z=zs[j-1],v=zs[j],a=abs((x+u)/2),b=abs((z+v)/2)
-    if(!visible((x+u)/2,(z+v)/2,13))continue
-    const pavers=a>=11&&a<58&&!((b>41&&b<53)||(b>137&&b<149))
-    const asphalt=a>5.8&&a<11||a>58&&a<74&&x<0
-    const mat=asphalt?ASPHALT:pavers?PAVERS:a>104?WEAR:PAVING
-    const col=asphalt?0x65656a:pavers?0xb8aba0:a>104?x>0?0x648287:0xb6a596:0xa6a2a0
-    const scale=pavers?2.8:asphalt?4:5.6,k=m.n
-    for(const [p,q] of [[x,z],[u,z],[u,v],[x,v]]){
-      const y=floorY(p,q),dx=(floorY(p-.16,q)-floorY(p+.16,q))/.32,dz=(floorY(p,q-.16)-floorY(p,q+.16))/.32,r=hypot(dx,1,dz)
-      m.vertex(p,y,q,dx/r,1/r,dz/r,(p+y*.42)/scale,(q+y*.62)/scale,col,mat|STATIC)
+  const west=s.port?[...new Set([...zs,...roofStops])].sort((a,b)=>a-b):zs
+  for(let i=1;i<xs.length;i++){
+    const zsLocal=xs[i]<=-104?west:zs
+    for(let j=1;j<zsLocal.length;j++){
+      let x=xs[i-1],u=xs[i],z=zsLocal[j-1],v=zsLocal[j],a=abs((x+u)/2),b=abs((z+v)/2)
+      if(!visible((x+u)/2,(z+v)/2,13))continue
+      const pavers=a>=11&&a<58&&!((b>41&&b<53)||(b>137&&b<149))
+      const asphalt=a>5.8&&a<11||a>58&&a<74&&x<0
+      const indoor=s.port&&b>64&&b<124&&a<13&&z<0
+      const upper=s.port&&x< -104
+      const mat=upper?PAVING:indoor?PAVERS:asphalt?ASPHALT:pavers?PAVERS:a>104?WEAR:PAVING
+      const col=upper?0xb4a798:indoor?(a<5.8?0xb4ad95:0x498588):asphalt?0x65656a:pavers?0xb8aba0:a>104?x>0?0x648287:0xb6a596:0xa6a2a0
+      const scale=pavers?2.8:asphalt?4:5.6,k=m.n
+      for(const [p,q] of [[x,z],[u,z],[u,v],[x,v]]){
+        const y=floorY(p,q),dx=(floorY(p-.16,q)-floorY(p+.16,q))/.32,dz=(floorY(p,q-.16)-floorY(p,q+.16))/.32,r=hypot(dx,1,dz)
+        m.vertex(p,y,q,dx/r,1/r,dz/r,(p+y*.42)/scale,(q+y*.62)/scale,col,mat|STATIC)
+      }
+      m.join(k,k+1,k+2,k+3)
     }
-    m.join(k,k+1,k+2,k+3)
   }
   for(const j of sides){
     for(const [x,w,col] of [[5.76,.11,gold],[6,.05,cream],[10.82,.12,cream],[57.93,.11,gold],[74,.11,cream]]){
@@ -44,7 +54,7 @@ function road(m,s,visible){
   for(let z of [-121,-109])stripe(m,-66,.036,z,8,.55,gold,EMIT)
   for(let j of sides)stripe(m,-66+4*j,.026,-115,.16,12,gold,WEAR)
   for(const o of spots){
-    if(!visible(o.x,o.z,35))continue
+    if(!visible(o.x,o.z,35)||s.port&&[0,1,2,9].includes(o.id))continue
     const done=has(s.lines.mask,o.id),col=done?0x31ebac:gold
     const y=floorY(o.x,o.z)
     if(o.type==='ramp'){
@@ -146,14 +156,14 @@ function building(m,b,s,idx){
   if(distance>115)return
   for(let k=0;k<4;k++){
     const a=k*PI/2,w=k%2?hl:hw,depth=k%2?hw:hl
-    if(-dx*sin(a)-dz*cos(a)<depth-6)continue
+    if(-dx*sin(a)-dz*cos(a)<depth-6||b.kind==='terminal'&&k===(x>0?1:3))continue
     m.push(x-depth*sin(a),0,z-depth*cos(a),a)
     face(m,b,w,k,distance,idx)
     m.pop()
   }
 }
-function bridge(m,visible){
-  for(let i=-4;i<=4;i++){
+function bridge(m,visible,port){
+  for(let i=port?-2:-4;i<=4;i++){
     const x=i*32
     if(!visible(x,0,27))continue
     m.push(x,0,0)
@@ -211,38 +221,33 @@ function vehicle(m,model,x,y,z,a){
 function streetLife(m,s,visible,t){
   const models=m.streetCrew?.traffic
   if(models){
-    traffic(s.t,(x,z,j,i)=>{
+    if(!s.port)traffic(s.t,(x,z,j,i)=>{
       if(visible(x,z,4)&&abs(z-s.z)<113)vehicle(m,models[i],x,.022,z,j===1?0:PI)
     })
     for(let i=0;i<6;i++){
       const x=(t*15+47*i)%282-141
-      if(visible(x,0,5)&&hypot(s.x-x,s.z)<100)vehicle(m,models[i%3],x,13.16,0,PI/2)
+      if((!s.port||x> -78)&&visible(x,0,5)&&hypot(s.x-x,s.z)<100)vehicle(m,models[i%3],x,13.16,0,PI/2)
     }
   }
   const walkers=m.streetCrew?.people
   if(!walkers)return
-  let count=0
-  for(const x of [-11.55,11.55,-52.55,52.55,-78.4,78.4])for(let i=0;i<14;i++){
-    const along=t*(i%2?1.36:1.1)+i*22+abs(x)*3
-    const j=(i+Math.sign(x)>0?i:i+1)%2===0?1:-1
-    const z=j*(along%308-154)
-    if(!visible(x,z,2)||hypot(s.x-x,s.z-z)>51||hypot(s.x-x,s.z-z)<1.3)continue
-    const rig=walkers[i%2]
+  for(const w of footTraffic(s,t,visible,m.fast?4:8)){
+    const rig=walkers[w.rig]
     if(!rig)continue
-    if(++count>(m.fast?4:8))return
-    m.push(x,0,z,j<0?PI:0)
+    m.push(w.x,s.port?heightsY(w.x,w.z):0,w.z,w.a)
     m.quad([-.39,.023,-.5],[.39,.023,-.5],[.39,.023,.5],[-.39,.023,.5],0,CONTACT|STATIC)
-    pedestrian(m,rig,along*4.95,[0x508883,0x945a28,0x767184,0x804449,0x244361][i%5],abs(z-s.z)<7?-.63*j*Math.sign(x-s.x):0)
+    pedestrian(m,rig,w.phase,w.tone,w.watch,w.walk)
     m.pop()
   }
 }
 export function waterfront(m,s,visible,t,x,z,{obscures,tree,lamp}){
   road(m,s,visible)
   for(const [idx,b] of s.blocks.entries()){
-    if(!visible(b.x,b.z,hypot(b.hw,b.hl)+6)||obscures(b,s.x,s.z,x,z))continue
+    if(b.kind==='parapet'||!visible(b.x,b.z,hypot(b.hw,b.hl)+6)||obscures(b,s.x,s.z,x,z))continue
     building(m,b,s,idx)
   }
-  bridge(m,visible)
+  bridge(m,visible,s.port)
+  if(s.port)quay(m,s,visible,t,x,z,obscures)
   for(const j of sides){
     for(let i=-6;i<=6;i++){
       const u=i*24,h=16+15*(sin(i*43+j*9)+1)
@@ -250,19 +255,20 @@ export function waterfront(m,s,visible,t,x,z,{obscures,tree,lamp}){
         m.box(u,h/2,197*j,23,h,26,0x7996a3,WINDOWS,4)
         if(j===1&&i%3===0)gantry(m,u,176)
       }
-      if(visible(j*151,u,23))m.box(j*151,h*.42,u,24,h,22,0x94a3aa,WINDOWS,4)
+      if((!s.port||j>0)&&visible(j*151,u,23))m.box(j*151,h*.42,u,24,h,22,0x94a3aa,WINDOWS,4)
     }
     for(const u of [12.12,52.31]){
       for(let k=-141;k<155;k+=23){
         const px=u*j
-        if(!visible(px,k,6)||hypot(s.x-px,s.z-k)>87)continue
+        if(s.port&&u<13&&k>=-129&&k< -59||!visible(px,k,6)||hypot(s.x-px,s.z-k)>87)continue
         if((k+141)%46)lamp(m,px,k,j*PI/2,false)
         else tree(m,px,0,k,7.7+sin(k)*1.3,false)
       }
     }
-    m.box(132*j,2.7,0,.26,13,328,0xaa9a87,WALL,4)
+    if(!s.port||j>0)m.box(132*j,2.7,0,.26,13,328,0xaa9a87,WALL,4)
     m.box(0,2.2,164*j,264,5.5,.27,0xbca892,WALL,4)
     // The outer murals run along the sunken dry dock.
+    if(s.port&&j<0)continue
     for(let k=-130;k<150;k+=20){
       if(!visible(131*j,k,12))continue
       m.push(131.75*j,j>0?.32:8.15,k,j*PI/2)

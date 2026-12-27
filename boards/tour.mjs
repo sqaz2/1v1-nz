@@ -1,3 +1,4 @@
+import {initHeights,portTick,portLanding,portRail} from './heights.mjs'
 import {traffic,initDistrict,landedLine,railLine,streetTick} from './breakwater.mjs'
 import {freightRail,closestRim,stepCurve,groundY} from './lines.mjs'
 import {doubles,extension,plaza,blocks,routes,moves,railStyles,styleMove,slideLabels,turnLabels} from './sports.mjs'
@@ -53,7 +54,12 @@ export const suits=[
   ['Podium','#fff1c8','#ffcf37','#704315','#e20737'],
   ['Bluebird','#3265ee','#82edff','#13204e','#fef223'],
   ['Daybreak','#ff86a6','#fff2b3','#693664','#c3fff8'],
-  ['Courier','#af1f49','#ff847b','#2b1b27','#ffc444']
+  ['Courier','#af1f49','#ff847b','#2b1b27','#ffc444'],
+  ['Pilot','#199ba6','#cbf8ec','#0b304c','#ffb641'],
+  ['Afterdeck','#672ac9','#ecaeff','#311639','#ff9478'],
+  ['Skipper','#f47839','#fed47b','#8c1c48','#16edc0'],
+  ['Signal','#ffdd2c','#f4ffe2','#402853','#ff3961'],
+  ['Beacon','#b5ef47','#f7ffcc','#102f30','#ff3e76']
 ]
 export function centre(c,z){
   let p=clip(z/c.len)*(c.line.length-1),i=Math.floor(p),f=p-i
@@ -112,7 +118,9 @@ export function create(id,free=false){
     score:0,gates:0,passed:0,maxCombo:0,topSpeed:0,landed:0,done:false,events:[],track:[],tick:0,
     trace:[],bots:(c.pace||[]).map((pace,i)=>({pace,x:[-3.4,3.5,0][i],z:[3,2,6][i],v:6,lean:0,air:0,vy:0,
         name:['Rio','Kai','Sol'][i],suit:[3,2,1][i],lane:[-3.4,3.5,0][i]}))}
-  return c.map===13?initDistrict(state):state
+  if(c.map===13||c.map===14)initDistrict(state)
+  if(c.map===14)initHeights(state)
+  return state
 }
 const emit=(s,kind,label='',detail='')=>s.events.push({kind,label,detail})
 function bail(s,reason){
@@ -212,6 +220,7 @@ function airStep(s,k,dt){
       s.exitTrick=false
       const base=s.onRamp?points:Math.round(points*(s.c.town?.49:.32))
       reward(s,base+(exit?350:0),[exit?'Rail out':'',spins?spins*360+'°':'',flips?((flips>1?flips+'× ':'')+'Flip'):'',...moves,grab?held:''].filter(Boolean).join(' + '))
+      if(s.port)portLanding(s,spins,flips,grab,moves,exit)
       if(s.lines)landedLine(s,spins,flips,grab,moves,exit)
     }else emit(s,'land')
     if(variety&&s.c.kind==='park'){s.score+=1000;emit(s,'power','All three styles','+1,000 pts')}
@@ -221,7 +230,8 @@ function shiftGrind(s,dir){
   if(s.railStyle)return
   s.railStyle=dir>.28?2:1
   s.railStyleStart=s.railDist
-  emit(s,'rail',railStyles[s.c.gear][s.railStyle-1],'Hold for 2 m')
+  const longSwitch=s.lines&&[1,16,20].includes(s.rail?.spot)
+  emit(s,'rail',railStyles[s.c.gear][s.railStyle-1],longSwitch?'Hold for 6 m':'Hold for 2 m')
 }
 function slideOff(s){
   const coping=s.rail.curve
@@ -230,6 +240,7 @@ function slideOff(s){
   s.qualifiedRail=dist>2
   if(s.qualifiedRail){s.skills.grinds++;if(shift)s.skills.switches++}
   if(s.lines)railLine(s,s.lastRail,dist,shift)
+  if(s.port)portRail(s,s.lastRail,shift)
   if(coping&&dist>2&&!s.lines)s.skills.coping=(s.skills.coping||0)+dist
   if(dist>2)reward(s,Math.round(dist*(coping?48:34))+(shift?275:0),shift?railStyles[s.c.gear][s.railStyle-1]:coping&&!s.lines?'Pool grind':slideLabels[s.c.gear])
   s.railStyle=0
@@ -410,7 +421,8 @@ function finishTownTick(s){
   }
   s.topSpeed=Math.max(s.topSpeed,s.v)
   if(s.lines)streetTick(s)
-  if(!s.free&&s.tick%9===1)recordFrame(s)
+  if(s.port)portTick(s)
+  if((!s.free||s.recordPace)&&s.tick%9===1)recordFrame(s)
   if(!s.free&&s.t+1e-6>=c.limit){s.t=c.limit;endRide(s)}
 }
 function rideTown(s,k,dt,dir){
@@ -522,7 +534,7 @@ function rideTown(s,k,dt,dir){
       }else if(o.type==='pad'){s.burst=1.4;s.boost=Math.min(100,s.boost+25);emit(s,'power','Surge','+25 boost')}
     }
   }
-  if(s.lines&&!s.fall&&!s.rail&&s.air<1.48&&Math.abs(Math.abs(s.x)-8.6)<1.04){
+  if(s.lines&&!s.port&&!s.fall&&!s.rail&&s.air<1.48&&Math.abs(Math.abs(s.x)-8.6)<1.04){
     traffic(s.t,(x,z)=>{
       if(!s.fall&&Math.abs(s.x-x)<1.04&&Math.abs(s.z-z)<2.04)bail(s,'Traffic · jump or use the pavement')
     })

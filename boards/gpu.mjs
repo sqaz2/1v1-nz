@@ -138,7 +138,7 @@ export function accelerator(){
   }
   const maps=gl.createTexture(),target=gl.TEXTURE_2D_ARRAY
   gl.bindTexture(target,maps)
-  gl.texStorage3D(target,10,gl.RGBA8,512,512,24)
+  gl.texStorage3D(target,10,gl.RGBA8,512,512,25)
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')
   if(ext)gl.texParameterf(target,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
@@ -163,7 +163,7 @@ export function accelerator(){
     canvas,
     upload(api){
       gl.activeTexture(gl.TEXTURE0)
-      for(let id=1;id<24;id++){
+      for(let id=1;id<25;id++){
         const a=new Uint8Array(api.memory.buffer,api.texture_ptr(id),512*512*4)
         gl.texSubImage3D(target,0,0,0,id,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,a)
       }

@@ -90,7 +90,7 @@ export function skater(m,rig,s,main,trim,pose){
   }
   const twist=.51+.24*stride-.14*lean+.19*arc-.35*falling
   const leanFwd=.235+tuck*.54+.18*stride
-  const spine=f=>mat(roll(-tilt*.75-lean*.153-.057*stride),mat(yaw(twist*f),pitch(leanFwd*(.55+.45*f))))
+  const spine=f=>mat(roll(-tilt*.75-lean*.153-.057*stride-(s.rail?.22*(s.balance||0):0)),mat(yaw(twist*f),pitch(leanFwd*(.55+.45*f))))
   const waist=spine(.33),chest=spine(1)
   place(0,waist,hip)
   for(let [i,f] of [[9,.53],[10,.79],[11,1]]){
@@ -108,8 +108,8 @@ export function skater(m,rig,s,main,trim,pose){
     const footRot=mat(footDir,pitch(arc*.23+push*(phase-.46)*1.1))
     const recovery=clip((phase-.54)/.24)
     const plant=clip((phase-.11)/.22)*clip((.65-phase)/.12)
-    const ankle=[j*.232+push*(.21+.53*cos(phase*PI))+j*.046*arc,
-      .108+R[foot][1]+release*(j>0?1:.81)-.103*plant+.19*push*recovery+.042*stride*(1-plant),
+    const ankle=[j*(s.rail?.24:.232)+push*(.21+.53*cos(phase*PI))+j*.046*arc,
+      (s.rail?.105:.108)+R[foot][1]+release*(j>0?1:.81)-.103*plant+.19*push*recovery+.042*stride*(1-plant),
       -.035+push*.333+(j>0?.061*arc:0)]
     const top=add(hip,vec(waist,delta(0,thigh)))
     const knee=joint(top,ankle,[j*.36+twist*.52,.01,1],span(thigh,shin),span(shin,foot))
@@ -150,9 +150,9 @@ export function skater(m,rig,s,main,trim,pose){
 
 // Pedestrian LOD uses the same bind skeleton and clothes as the locker.
 // Feet alternate support and swing. Hands counterbalance the opposite leg.
-export function pedestrian(m,rig,phase,tone,watch=0){
+export function pedestrian(m,rig,phase,tone,watch=0,walk=1){
   const R=rig.rest,T=rig.transforms
-  const shift=[.022*cos(phase),.008-.024*cos(phase*2),0]
+  const shift=[.022*cos(phase)*walk,.008-.024*cos(phase*2)*walk,0]
   const put=(i,p,r)=>{
     const t=sub(p,vec(r,R[i]))
     for(let k=0;k<3;k++)T.set([...r[k],t[k]],12*i+k*4)
@@ -162,7 +162,7 @@ export function pedestrian(m,rig,phase,tone,watch=0){
   for(const i of [0,9,10,11,12,16,17,18,19,20])put(i,add(R[i],shift),i>=17&&i<=19?head:chest)
   for(const j of [-1,1]){
     const thigh=j===1?1:5,arm=j===1?13:21,f=thigh+2
-    const travel=sin(phase)*j,lift=max(0,j*cos(phase))
+    const travel=sin(phase)*j*walk,lift=max(0,j*cos(phase))*walk
     const ankle=[j*.103,R[f][1]+.129*lift,R[f][2]+.301*travel]
     const pivot=add(R[thigh],shift)
     const length=i=>hypot(...sub(R[i+1],R[i]))

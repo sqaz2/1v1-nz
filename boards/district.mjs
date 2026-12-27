@@ -222,7 +222,7 @@ export function obscures(b,x,z,eyeX,eyeZ){
 }
 export function district(m,s,visible,t,eyeX,eyeZ){
   let map=s.c.map,night=map===7,water=night||map===2,roof=map===9
-  if(map===13)return waterfront(m,s,visible,t,eyeX,eyeZ,{obscures,tree,lamp})
+  if(map===13||map===14)return waterfront(m,s,visible,t,eyeX,eyeZ,{obscures,tree,lamp})
   if(map>=10)return venue(m,s,visible,t,eyeX,eyeZ)
   paving(m,s,visible,night)
   for(let b of s.blocks){

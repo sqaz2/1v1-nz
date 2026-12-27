@@ -1,3 +1,4 @@
+import {currentStamp,stamps,crossingGuide,pinRoute} from './heights.mjs'
 import {targetSpot,traffic,bendPoints} from './breakwater.mjs'
 import {rims,groundY} from './lines.mjs'
 import {clip,mix,rand,ghostAt,altitude} from './tour.mjs'
@@ -122,7 +123,7 @@ const loc=(o,s)=>[(s.x-o.x)*o.cos-(s.z-o.z)*o.sin,(s.x-o.x)*o.sin+(s.z-o.z)*o.co
 export class Plaza{
   constructor(s){
     this.blocks=facades(s.c,s.blocks);this.sky=skyFor(s.c)
-    this.colors=themes[s.c.map-1]||themes[2];this.tree=trees(this.colors[6]);this.yaw=0
+    this.colors=themes[s.c.map-1]||themes[2];this.tree=trees(this.colors[6]);this.yaw=s.heading
   }
   draw(view,s,t,suit,trace,dt,less,drawBoarder){
     const {g,W,H}=view,c=s.c
@@ -280,6 +281,21 @@ export class Plaza{
         for(const j of [-1,1])for(const x of [5.8,11])gridline(x*j,-154,x*j,154,'#ffc430',2)
       }
     }
+    if(s.port){
+      for(let k=-124;k<=-64;k+=10){
+        if((k-s.z)*co< -1)continue
+        line(P(-12,k,9),P(12,k,9),'#f0ac52',5)
+        for(let j of [-1,1]){
+          line(P(j*12,k),P(j*12,k,9),'#103540',6)
+          line(P(j*12,k,9),P(0,k,14),'#287479',5)
+        }
+      }
+      const o=currentStamp(s)
+      if(o)for(let j of [-1,1]){
+        const x=o.x+j*(o.length?2.4:5.44),z=o.z-(o.length?o.length/2:6)
+        line(P(x,z),P(x,z,2.3),'#ffba2b',4)
+      }
+    }
     surface(g,s,P,W,H)
     // Steel overpasses on the riverside and underpass routes.
     if(c.map===5||c.map===2){
@@ -297,7 +313,7 @@ export class Plaza{
       }
     }
     const drawables=[],cars=[]
-    if(s.lines)traffic(s.t,(x,z,j,i)=>cars.push({x,z,a:j>0?0:PI,type:'car',i}))
+    if(s.lines&&!s.port)traffic(s.t,(x,z,j,i)=>cars.push({x,z,a:j>0?0:PI,type:'car',i}))
     for(let o of this.blocks.concat(s.obs,cars)){
       let [x,y,k,d]=P(o.x,o.z)
       if((o.kind||o.inner)&&((o.x-s.x)*sin(o.a)+(o.z-s.z)*cos(o.a)<0))continue
@@ -526,11 +542,31 @@ export function mapInset(g,W,H,s,ghost){
       g.beginPath();g.strokeStyle='#ff7743';g.lineWidth=1.45
       for(const [x,z] of bendPoints)g.lineTo(mapX(x),mapY(z))
       g.stroke()
-      const o=targetSpot(s)
+      if(s.port){
+        g.fillStyle='#43b7c780'
+        g.fillRect(mapX(-129),mapY(-29),mapX(22),-mapY(127))
+        g.fillRect(mapX(-12),mapY(-64),mapX(24),-mapY(60))
+        if(s.port.order){
+          g.strokeStyle='#ffcf6c';g.lineWidth=2;g.beginPath()
+          for(const [i,id] of s.port.order.entries()){
+            if(i===3&&s.port.side){
+              g.lineTo(0,mapY(47));g.lineTo(mapX(s.port.side*116),mapY(47))
+            }
+            g.lineTo(mapX(stamps[id].x),mapY(stamps[id].z))
+          }
+          g.stroke()
+        }
+      }
+      const o=s.port?crossingGuide(s)||pinRoute(s)||currentStamp(s):targetSpot(s)
       if(o&&!s.duel){
         g.beginPath();g.setLineDash([2,3]);g.moveTo(mapX(s.x),mapY(s.z));g.lineTo(mapX(o.x),mapY(o.z))
+        for(let q=o.next;q;q=q.next)g.lineTo(mapX(q.x),mapY(q.z))
         g.strokeStyle='#82ffec';g.stroke();g.setLineDash([])
         g.beginPath();g.arc(mapX(o.x),mapY(o.z),5.5,0,2*PI);g.lineWidth=2;g.stroke()
+        if(o.next){
+          const goal=currentStamp(s)
+          disk(g,mapX(goal.x),mapY(goal.z),3.2,'#ffcf6c')
+        }
       }
     }
     if(ghost){

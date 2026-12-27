@@ -1,6 +1,12 @@
 # Streetline research and asset register
 
-[Tour roadmap](BOARD-TOUR.md) · Milestone 4 · Breakwater
+[Tour roadmap](BOARD-TOUR.md) · Milestone 5 · Ferry Heights
+
+## Ferry Heights additions
+
+The sunset layout, ticket hall trusses, signs, side ledges, parking deck, lighthouse, ferry, navigation and routes are original to Streetline. The sign atlas is drawn locally in `boards/quay.mjs` on texture layer 24. The park card in `boards/parks/19.webp` comes from an in-game Chromium render. The two skaters, pedestrians and material sources carry forward under the notices below. There are no new third-party asset, engine or audio imports. Swatter Fly was a visual reference for lighting and surface detail.
+
+## Breakwater foundations
 
 The release uses the existing 90 Hz browser simulation and its input log. A useful test for each skating idea is whether the player can repeat the ride with the same inputs on a different renderer. Breakwater has its own geometry, storefronts, ramps, scripted crowds and objectives. No commercial skate-game maps, meshes, recordings or extracted code were used.
 

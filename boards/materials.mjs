@@ -1,3 +1,5 @@
+import {portSigns} from './quay.mjs'
+import {PORT} from './mesh.mjs'
 import {trafficData} from './harbour.mjs'
 import {loadRider,decodeSkin} from './skinner.mjs'
 import {ART,ASPHALT,WALL,METAL,WEAR,SHUTTER} from './mesh.mjs'
@@ -140,7 +142,7 @@ export function loadMaterials(api,street,skies,crew=[]){
     tasks.push(read('traffic').then(data=>{crew.traffic=trafficData(data)}))
   }
   set(BADGE,crest);set(SIGN,signs)
-  if(street){set(LEAF,canopy);set(WINDOWS,windows);set(POSTER,mural)}
+  if(street){set(PORT,portSigns);set(LEAF,canopy);set(WINDOWS,windows);set(POSTER,mural)}
   else{set(PINE,g=>pine(g,true));set(NEEDLES,g=>pine(g,false))}
   return Promise.all(tasks)
 }

@@ -1,5 +1,6 @@
 // Streetline terrain. The imported pool is shared by the visual mesh, the
 // height queries, the inset, and the rideable paths. See GodotSkate-LICENSE.txt.
+import {heightsY} from './heights.mjs'
 import {harbourY,bendPoints} from './breakwater.mjs'
 import {pool,deck,loopA,loopB,loopC} from './bowl-data.mjs'
 
@@ -86,6 +87,7 @@ export function stepCurve(s,dt){
 const rise=(d,r,h)=>d>=r?0:h*(1-Math.sqrt(max(0,1-Math.min(1,1-d/r)**2)))
 export function groundY(c,x,z){
   switch(c.map){
+    case 14:return heightsY(x,z)
     case 13:return harbourY(x,z)
     case 10:return poolY(x,z)
     case 11:{

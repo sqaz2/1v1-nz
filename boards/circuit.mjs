@@ -1,3 +1,4 @@
+import {readSailing,sailingLock,enterRace,enterDrill,raceOver} from './sailing.mjs'
 // The sponsor and cup ledgers are separate from medals, tours and ghost tapes.
 // Completed heats survive closing the tab. Never persist a half-finished attempt.
 import {districtID,dropAt,spots,has,howMany} from './breakwater.mjs'
@@ -22,7 +23,7 @@ export const cups={
 export const trophy=n=>n>=247?'Gold':n>=193?'Silver':n>=135?'Bronze':'Unplaced'
 const valid=(n,max=9999999)=>Number.isSafeInteger(n)&&n>=0&&n<=max
 export function readCircuit(raw){
-  const data={v:1,routes:{},pace:{},mask:0,found:false,best:{},spotDay:-1,days:0}
+  const data={v:1,sailing:readSailing(raw?.v===1?raw.sailing:null),routes:{},pace:{},mask:0,found:false,best:{},spotDay:-1,days:0}
   for(const gear of ['snow','skate']){
     const cup=raw?.v===1?raw[gear]:null
     data[gear]={best:valid(cup?.best,300)?cup.best:0,
@@ -47,6 +48,8 @@ export function readCircuit(raw){
 }
 export const completedContract=(data,c)=>(data.mask&c.mask)===c.mask
 export function lock(data,kit){
+  const port=sailingLock(data.sailing||readSailing(),kit)
+  if(port)return port
   const contract=contracts.find(c=>c.kit===kit)
   if(contract)return {open:completedContract(data,contract),label:contract.name+' · '+howMany(data.mask&contract.mask)+' / '+howMany(contract.mask)+' sponsor lines in Breakwater.'}
   for(const [id,c] of Object.entries(cups))if(c.kit===kit){
@@ -62,6 +65,8 @@ export const featured=day=>day%9
 export function beginSession(s,session){
   s.session=session
   s.free=true
+  if(session.kind==='sailing')return enterRace(s,session.id)
+  if(session.kind==='drill')return enterDrill(s,session.id)
   if(session.kind==='route'){
     const r=routes[session.id]
     dropAt(s,r.ids[0])
@@ -76,6 +81,7 @@ export function beginSession(s,session){
 }
 export function sessionOver(s){
   if(!s.session||s.done)return false
+  if(s.session.kind==='sailing'||s.session.kind==='drill')return raceOver(s)
   if(s.session.kind==='route'){
     if(s.target!==undefined&&has(s.lines.mask,s.target))nextCheckpoint(s,s.target)
     if(s.target===undefined)return true

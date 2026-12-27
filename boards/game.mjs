@@ -1,3 +1,6 @@
+import {heightsID,stamps} from './heights.mjs'
+import {races,canEnter,logPort,postRace} from './sailing.mjs'
+import {sailingBoard,raceBrief,portList,portTracker,raceStatus,raceResult,drillList,drillResult} from './manifest.mjs'
 import {districtID,spots,has,targetSpot} from './breakwater.mjs'
 import {routes,postRoute,cups,beginSession,sessionOver,sign,postHeat} from './circuit.mjs'
 import {paceText,routeResult,routeBrief,brief,spotResult,cupBoard,heatResult,sponsorBoard,routeList,trackerText} from './office.mjs'
@@ -244,6 +247,7 @@ function guide(){
     ['Double style','Tap twice during a big jump. Steer to choose a varial kickflip, inward heel or 360 shove-it. On keyboard use X twice.'],
     ['Lip stall','Swipe down to brake just before you reach the upper edge of a bank. Jump to pop out, or let the board roll back in.']
   )
+  if(c.map===14)rows.push(['Last Sailing','Open Breakwater to race five rivals. Earn two qualifying wins to open the finals. Pause a free ride or score run to pin a line.'])
   if(c.map===13)rows.push(['Breakwater','Gold diamonds mark line starts. Keep to the middle strip to avoid traffic. Pause to pin the next line. Finish a score run to keep cleared lines, or start at a spot from the main menu.'])
   if(c.map===10)rows.push(['Coping','Hold the lower left beside a turquoise rim to grind it. Use small steering corrections to balance. Jump to leave the rim. On keyboard hold X.'])
   if(c.kind==='park')rows.push(
@@ -301,8 +305,8 @@ function pause(){
   if(state!=='run')return
   const practice=s.session?'':s.free?(s.c.town?button('endFree','End free ride'):''):!s.duel&&s.c.town?button('free','Start free ride'):''
   const goals=s.free||s.duel?'':goalList(s.c,s)
-  const lineup=s.lines&&!s.session&&!s.duel?routeList(s,save.circuit):''
-  dialog('pause','<small>'+s.c.name+' / '+s.c.sport+'</small><h2 id="dialogTitle">Paused</h2>'+button('resume','Resume',true)+practice+button('restart',s.session?.kind==='spot'?'Retry here':'Restart')+button('guide','How to ride')+button('home','Main menu')+goals+'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+' >Sound</label>'+checks()+lineup)
+  const lineup=s.port&&!s.session&&!s.duel?portList(s,save.circuit.sailing):s.lines&&!s.session&&!s.duel?routeList(s,save.circuit):''
+  dialog('pause','<small>'+s.c.name+' / '+s.c.sport+'</small><h2 id="dialogTitle">Paused</h2>'+button('resume','Resume',true)+practice+(s.port&&!s.duel?button('sailing','Last Sailing'):'')+button('restart',s.session?.kind==='spot'?'Retry here':'Restart')+button('guide','How to ride')+button('home','Main menu')+goals+'<label class="check"><input data-option="sound" type="checkbox" '+(save.sound?'checked':'')+' >Sound</label>'+checks()+lineup)
 }
 function resume(){
   audio(save.sound);soundIcon();show('run')
@@ -314,6 +318,8 @@ function back(){
   else if(state==='duelSetup'||state==='handoff')doAction('home')
   else if(state==='pause')resume()
   else if(state==='brief')doAction('hub')
+  else if(state==='raceBrief'||state==='drills')doAction('sailing')
+  else if(state==='sailing')doAction('hub')
   else if(state==='guide'){
     if(under==='pause'){state='run';pause()}
     else show(under)
@@ -322,10 +328,14 @@ function back(){
 function coach(text,seconds=2.8){
   $('coach').textContent=text;coachUntil=s.t+seconds
 }
-function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null){
+function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=null,scout){
   selected=save.course=i;travelMemory[tour[i].gear]=i;save.lastCourse=travelMemory;persist();s=create(i,free)
   s.duel=duel;s.day=session?.day??utcDay()
   if(session)beginSession(s,session)
+  if(s.port&&free&&!session&&races[scout]){
+    const r=races[scout]
+    s.x=r.x;s.z=r.side?7:r.z;s.port.pin=r.side?r.order.at(-1):r.order[0];s.port.scout=scout;s.port.side=r.side
+  }
   if(session?.kind==='route')s.pace=save.circuit.pace[session.id]
   if(s.lines&&!s.session&&!s.duel&&!s.free)s.priorLines=save.circuit.mask
   $('tracker').hidden=!(s.lines&&!duel||session)
@@ -333,20 +343,21 @@ function start(i=selected,free=false,duel=false,vs=null,fromLink=false,session=n
   if(isBoard(s.c))s.free=free
   opponent=vs;remote=fromLink
   tape=isBoard(s.c)&&!s.free?new Tape(i):null
-  ghost=opponent?.trace||(!duel&&!s.free&&save.ghost?save.records[i]?.trace:null)
+  ghost=s.port?.rival?.trace||opponent?.trace||(!duel&&!s.free&&save.ghost?save.records[i]?.trace:null)
   setLayout(s.c)
   goalMask=save.goals?.[s.id]||0
   $('split').hidden=!duel
   $('race').classList.toggle('duel',duel)
   audio(save.sound);show('run')
-  view.resize();view.course(s);count=session?.kind==='spot'?1.12:2.35;lag=0;feedUntil=0;wasAir=null
-  $('course').textContent=session?.kind==='cup'?'Heat '+(session.round+1)+' / 3':s.c.name
+  view.resize();view.course(s);count=session?.kind==='spot'||s.port?.order?1.12:2.35;lag=0;feedUntil=0;wasAir=null
+  $('course').textContent=session?.kind==='drill'?stamps[session.id].name:s.port?.rival?'vs '+s.port.rival.name:session?.kind==='cup'?'Heat '+(session.round+1)+' / 3':s.c.name
   $('race').classList.toggle('town',!!s.c.town)
   hintsActive=touch&&!currentPad&&!usingZones(s.c)
   $('hints').hidden=!hintsActive
   $('slope').setAttribute('aria-label',sportOf().name+' at '+s.c.name)
   $('balance').hidden=$('chain').hidden=true
-  $('discipline').textContent={gate:'Gates',race:'Place',park:'Score'}[s.c.kind]
+  $('race').classList.toggle('sailing',!!s.port?.rival)
+  $('discipline').textContent=s.port?.rival?'On clock':{gate:'Gates',race:'Place',park:'Score'}[s.c.kind]
   $('feed').hidden=true;$('air').hidden=true
   $('race').classList.toggle('touch',touch)
   setText('shout','3')
@@ -365,7 +376,9 @@ function results(){
   if(s.duel){duelResult();return}
   if(s.session){
     const scene=s.session,data=save.circuit
+    if(scene.kind==='drill'){dialog('result',drillResult(s,touch&&!currentPad,button));return}
     const before=suits.map((_,i)=>requirement(save,i).open)
+    const race=scene.kind==='sailing'?postRace(data.sailing,s):null
     const oldBest=data.best[scene.id]
     const marks=scene.kind==='cup'?postHeat(data,s):null
     const routed=scene.kind==='route'&&postRoute(data,s)
@@ -373,6 +386,7 @@ function results(){
     persist()
     const kits=suits.filter((_,i)=>!before[i]&&requirement(save,i).open).map(row=>row[0])
     const reward=kits.length?kits.join(' + ')+' unlocked in your locker.':''
+    if(scene.kind==='sailing'){dialog('result',race?raceResult(s,data.sailing,race,reward,touch&&!currentPad,button):sailingBoard(data.sailing,button));return}
     if(scene.kind==='route'){dialog('result',routeResult(s,data,routed,reward,button));return}
     dialog('result',marks?heatResult(s,marks,reward,button):spotResult(spots[scene.id],data,s,oldBest,reward,touch&&!currentPad,button))
     return
@@ -383,7 +397,7 @@ function results(){
   }
   if(s.free){
     const facts='<div class="results"><div><small>Time</small><b>'+clock(s.t)+'</b></div><div><small>Score</small><b>'+value(c,s.score)+'</b></div><div><small>Stars</small><b>'+s.stars+' / 5</b></div></div>'
-    dialog('result','<small>'+c.name+'</small><h2 id="dialogTitle">Free ride</h2>'+facts+'<p>Practice session complete. Score runs earn medals.</p>'+button('start','Score run',true)+button('free','Free ride again')+button('home','Main menu'))
+    dialog('result','<small>'+c.name+'</small><h2 id="dialogTitle">Free ride</h2>'+facts+'<p>Practice session complete. Score runs earn medals.</p>'+button('start','Score run',true)+button('free','Free ride again')+(s.port?button('sailing','Last Sailing'):'')+button('home','Main menu'))
     return
   }
   const record=!best||(c.kind==='race'?(s.place<best.mark||(s.place===best.mark&&s.t<best.time)):
@@ -392,6 +406,7 @@ function results(){
   const before=suits.map((_,i)=>requirement(save,i).open)
   const fresh=bankGoals(save,s)
   const lines=sign(save.circuit,s,s.day)
+  logPort(save.circuit.sailing,s)
   if(record){
     save.records[selected]={medal:m,time:s.t,mark:s.mark,trace:s.trace}
   }
@@ -411,7 +426,7 @@ function results(){
     let i=course.id,rank=save.records[i]?.medal||0
     return '<span class="m'+rank+(i===selected?' current':'')+'" title="'+course.name+'">'+icon(rank?'medal':'flag')+'</span>'
   }).join('')+'</div>'
-  dialog('result',lead+honours+facts+message+goalList(c,s,fresh)+(m&&tour[next]?.gear===s.c.gear?button('next','Next · '+tour[next].name,true)+button('start','Ride again'):button('start','Ride again',true))+(tape?button('challenge','Challenge a friend'):'')+button('courses','Course select')+button('home','Main menu'))
+  dialog('result',lead+honours+facts+message+goalList(c,s,fresh)+(m&&tour[next]?.gear===s.c.gear?button('next','Next · '+tour[next].name,true)+button('start','Ride again'):button('start','Ride again',true))+(s.port?button('sailing','Last Sailing'):'')+(tape?button('challenge','Challenge a friend'):'')+button('courses','Course select')+button('home','Main menu'))
 }
 function dailySetup(){
   const rival=dailyRival(sportOf().id),c=tour[rival.id]
@@ -491,6 +506,22 @@ function doAction(action,i){
     case 'full':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>notify('Full screen unavailable in this browser.'));break
     case 'hub':
       dialog('hub',sportOf().id==='skate'?sponsorBoard(save.circuit,utcDay(),button):cupBoard(save.circuit,'snow',button));break
+    case 'sailing':dialog('sailing',sailingBoard(save.circuit.sailing,button));break
+    case 'drills':dialog('drills',drillList(save.circuit.sailing,button));break
+    case 'drill':if(stamps[i])start(heightsID,true,false,null,false,{kind:'drill',id:i});break
+    case 'practiseMiss':
+      if(s.session?.kind==='sailing'&&stamps[i])start(heightsID,true,false,null,false,{kind:'drill',id:i,fromRace:s.session.id})
+      break
+    case 'portScore':start(heightsID);break
+    case 'portFree':start(heightsID,true);break
+    case 'raceBrief':
+      if(canEnter(save.circuit.sailing,i))dialog('raceBrief',raceBrief(save.circuit.sailing,i,touch&&!currentPad,button))
+      break
+    case 'takeRace':
+      if(canEnter(save.circuit.sailing,i))start(heightsID,true,false,null,false,{kind:'sailing',id:i})
+      break
+    case 'scout':start(heightsID,true,false,null,false,null,i);break
+    case 'pinPort':if(stamps[i]){s.port.pin=i;delete s.port.side}resume();break
     case 'district':start(districtID);break
     case 'brief':dialog('brief',brief(spots[i],save.circuit,touch&&!currentPad,button));break
     case 'route':dialog('brief',routeBrief(i,save.circuit,button));break
@@ -505,7 +536,7 @@ function doAction(action,i){
     case 'pin':s.target=i;resume();break
     case 'start':start();break
     case 'next':start(group()[group().findIndex(c=>c.id===selected)+1]?.id??selected);break
-    case 'restart':start(selected,s.free,s.duel,opponent,remote,s.session);break
+    case 'restart':start(selected,s.free,s.duel,opponent,remote,s.session,s.port?.scout);break
     case 'duel':duelSetup();break
     case 'daily':dailySetup();break
     case 'takeDaily':start(opponent.id,false,true,opponent,true);break
@@ -546,7 +577,7 @@ function event(e){
   if(s.lines&&!s.session&&s.target!==undefined&&has(s.lines.mask,s.target))delete s.target
   if(e.kind==='land'||e.kind==='crash'||e.kind==='trick')view.burst(s,e.kind==='crash'?45:24)
   if(e.kind==='kicker'&&s.landed===0&&s.c.kind==='park'&&!touch){ $('feed').hidden=false;$('feed').classList.remove('bad');$('event').textContent=currentPad?'A, B or X':'Space, W or X';$('extra').textContent='Start a trick';feedUntil=s.t+.7 }
-  if(e.label){
+  if(e.label&&!(s.port?.rival&&e.kind==='power'&&e.label.startsWith('Star '))){
     let bad=['miss','crash'].includes(e.kind)
     $('feed').hidden=false;$('event').textContent=e.label
     $('feed').classList.toggle('bad',bad)
@@ -566,15 +597,15 @@ function updateHUD(){
   $('progress').style.width=100*(c.town?s.free?s.stars/5:clip(1-s.t/c.limit):s.z/c.len)+'%'
   setText('remaining',c.town?(s.free?'Free ride · ':'')+s.stars+' / 5 stars':Math.ceil(c.len-s.z)+' m left')
   if(!$('tracker').hidden){
-    const o=s.lines?targetSpot(s):null
-    const [title,tip]=trackerText(s,o,touch&&!currentPad)
+    const o=s.lines&&!s.port?targetSpot(s):null
+    const [title,tip]=s.port?portTracker(s,touch&&!currentPad):trackerText(s,o,touch&&!currentPad)
     const a=$('tracker').children
     if(a[0].textContent!==title)a[0].textContent=title
     if(a[1].textContent!==tip)a[1].textContent=tip
   }
   if(s.stopTick){
-    $('progress').style.width=100*clip(1-s.tick/s.stopTick)+'%'
-    setText('remaining',s.session.kind==='route'?s.splits.length+' / '+routes[s.session.id].ids.length+(paceText(s,s.splits.length-1)||' lines'):s.session.kind==='spot'?'Sponsor line':'Harbour Open')
+    $('progress').style.width=100*clip(1-s.tick/(s.port?.rival?.tick||s.stopTick))+'%'
+    setText('remaining',s.port?.rival?raceStatus(s):s.session.kind==='drill'?'Practice':s.session.kind==='route'?s.splits.length+' / '+routes[s.session.id].ids.length+(paceText(s,s.splits.length-1)||' lines'):s.session.kind==='spot'?'Sponsor line':'Harbour Open')
   }
   $('chain').hidden=!s.combo
   if(s.combo){
@@ -591,8 +622,8 @@ function updateHUD(){
     n.setAttribute('cy',27.5-17.5*s.balance*s.balance)
     n.style.fill=Math.abs(s.balance)>.72?'#ff592c':Math.abs(s.balance)>.35?'#ffce34':'#dfff22'
   }
-  setText('stat',c.kind==='race'?ordinal(s.place)+' / 4':c.kind==='gate'?s.gates+' / '+c.count:s.score.toLocaleString('en-US'))
-  setText('time',clock(s.stopTick?Math.max(0,(s.stopTick-s.tick)/90):c.town&&!s.free?Math.max(0,c.limit-s.t):s.t))
+  setText('stat',s.port?.rival?s.t.toFixed(2):c.kind==='race'?ordinal(s.place)+' / 4':c.kind==='gate'?s.gates+' / '+c.count:s.score.toLocaleString('en-US'))
+  setText('time',s.port?.rival?'vs '+(s.port.rival.tick/90).toFixed(2):clock(s.stopTick?Math.max(0,(s.stopTick-s.tick)/90):c.town&&!s.free?Math.max(0,c.limit-s.t):s.t))
   if(s.t>feedUntil&&!$('feed').hidden)$('feed').hidden=true
   if(s.t>coachUntil&&$('coach').textContent)$('coach').textContent=''
   const air=s.air>0
@@ -751,6 +782,7 @@ function openChallenge(){
   }catch{notify('That run link is incomplete or from a different game version.')}
 }
 show('home')
+if(query.get('event')==='sailing'&&sportOf().id==='skate'&&!location.hash)dialog('sailing',sailingBoard(save.circuit.sailing,button))
 openChallenge()
 window.addEventListener('hashchange',openChallenge)
 requestAnimationFrame(frame)

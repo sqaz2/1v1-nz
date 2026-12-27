@@ -17,7 +17,14 @@ function board(m,street,main,trim,t,fine,kit){
     if(prev){
       let paint=street?ink:p>.82?trim:p>.68?main:0x1e2935
       m.quad(prev[2],row[2],row[3],prev[3],paint,street?CLOTH:GLASS)
-      if(street&&kit>=13){
+      if(street&&kit>=20){
+        // Alternating bands and high-contrast colour breaks under
+        // the board keep the sailing kits legible during quick flips.
+        const field=kit===20?abs(a):kit===21?a+.35:kit===22?a*2:kit===23?a*4:a*3
+        const band=Math.cos(field*PI)
+        const color=band<-.49?trim:band>.46?main:kit===24?white:ink
+        m.quad(prev[0],row[0],row[1],prev[1],color,0,1,1,[0,-1,0])
+      }else if(street&&kit>=13){
         const u=(1-cos((i-1)*PI/n))*.5
         m.quad(prev[0],row[0],row[1],prev[1],0x999999,22,(a+1)*.5-u,.236,[0,-1,0],u,.007+(kit%2?3:2)*.25)
       }else m.quad(prev[0],row[0],row[1],prev[1],(i%6<2?trim:main),0,1,1,[0,-1,0])
@@ -136,14 +143,25 @@ function arm(m,shoulder,elbow,wrist,street,main,trim,n,fine){
   m.pop()
 }
 
+// Smoothly decelerate the detached deck, then catch it at the feet before
+// straightening the knees. Carry no visual recovery state across a restart.
+export function recovery(fall){
+  const smooth=x=>{const v=clip(x);return v*v*(3-2*v)}
+  const t=clip(1-fall/1.02)
+  const body=smooth(t/.24)*(1-smooth((t-.48)/.49))
+  const skate=(1-(1-clip(t/.62))**3)*(1-smooth((t-.57)/.33))
+  const bounce=Math.sin(clip(t/.48)*Math.PI)**2
+  return {body,skate,bounce,knees:smooth((t-.5)/.28)*(1-smooth((t-.81)/.19))}
+}
 export function athlete(m,s,suit,street,fine=true,pose=0){
   const [,primary,,dark,accent]=suits[suit]
   const main=hex(primary),trim=hex(accent),lo=hex(dark),n=fine?14:8
   const lean=s.lean||0,style=s.style||0,arc=abs(sin(style*.5)),cork=!street&&s.move==='Cork 360',rodeo=s.move==='Rodeo'
-  const falling=clip((s.fall||0)*3)*clip((1.05-(s.fall||0))*6)
+  const spill=street&&s.fall?recovery(s.fall):null
+  const falling=spill?spill.body:clip((s.fall||0)*3)*clip((1.05-(s.fall||0))*6)
   const grab=s.grabbing||(!street&&arc>.25),balance=!!(s.manual||s.rail)
   const airTuck=s.air?clip(s.air*1.6)*.57+.08:0
-  const tuck=clip(airTuck+(grab?.42:0)+(s.boosting?.35:0)+abs(lean)*.27+pose*.67+falling*.7)
+  const tuck=clip(airTuck+(grab?.42:0)+(s.boosting?.35:0)+abs(lean)*.27+pose*.67+falling*.7+(spill?.knees||0)*.79)
   const turn=street?(s.rail?(s.railStyle===1?-.18:-1.57):-1.247):s.rail?(s.railStyle?-1.28:-.28):-1.00
   const pitch=s.stall?(s.stallName==='Nose stall'?-.43:s.stallName==='Blunt stall'?.61:0):s.manual?.16*(s.weight??1):s.railStyle===2?.14:s.railStyle===1&&!street?-.15:0
   const sway=balance?(s.sway||s.balance||0)*.19:0
@@ -156,14 +174,15 @@ export function athlete(m,s,suit,street,fine=true,pose=0){
   // Rotate about the rear truck in a manual. A loose deck escapes the rider
   // during a spill, then settles while the knees tuck for recovery.
   const pivot=street?.24*Math.abs(sin(pitch)):0
-  const loose=street&&falling>0
+  const loose=spill&&spill.skate>0
   if(loose){
-    m.push(.76*falling,.089+falling*(1-falling)*.57,1.19*falling,-1.25+falling*1.72,.25*falling)
+    m.push(.71*spill.skate,.087+spill.bounce*.174,1.21*spill.skate,-1.247+spill.skate*1.83,.39*spill.bounce)
     board(m,true,main,trim,s.wheel||0,fine,suit)
     m.pop()
   }
-  m.push(0,.75-falling*.35+pivot,0,(s.spin||0)+(cork||rodeo?style:0),(s.flip||0)+(rodeo?style:arc*.16),falling*1.47-lean*.14-sway)
-  m.push(0,-.75,0,turn+lean*(street?.145:.29),street?0:arc*.45,pitch)
+  const planted=street&&s.rail
+  m.push(0,.75-falling*.35+pivot,0,(s.spin||0)+(cork||rodeo?style:0),(s.flip||0)+(rodeo?style:arc*.16),falling*1.47-(planted?0:lean*.14+sway))
+  m.push(0,-.75,0,turn+(planted?0:lean*(street?.145:.29)),street?0:arc*.45,pitch)
   const shove=s.move==='Pop shove-it'||s.move==='360 shove-it'
   const varial=s.move==='Varial kickflip'||s.move==='Inward heel'
   m.push(0,street?.087:.008,0,street&&(shove||varial)?style*(s.move==='Pop shove-it'||varial?.5:1):0,street&&!shove?style:0)

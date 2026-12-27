@@ -221,3 +221,29 @@
   #courses.nine .subwrap{padding-top:0}
   #courses.nine .brief p{font-size:.8rem;line-height:1.22}
 }
+
+/* Last Sailing */
+#box .portLink{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;width:100%;margin:8px 0 12px;padding:12px 14px;gap:2px 10px;background:linear-gradient(110deg,#80331b,#401e48);border:1px solid #ff9e62;border-radius:4px;text-align:left;color:#fff}
+#box .portLink b,#box .raceCard b{font:italic 700 1.42rem/1.15 Race;text-transform:uppercase;letter-spacing:.02em}
+#box .portLink span{font:700 .8rem Body;color:#ffddbc}
+#box .portLink:hover,#box .portLink:focus-visible{background:#863820}
+#box .poster.portPoster{background:linear-gradient(95deg,#081932ed,#08193213),url(parks/19.webp) center 47%/cover;border-color:#ff9557}
+#box .portPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#box .portPair .btn{font-size:1.17rem;padding:.45em}
+#box .raceCard{background:#071a2c;padding:0 13px;margin-bottom:8px;border-left:3px solid #ff924a}
+#box .raceCard div{display:flex;gap:14px;padding:10px 0;font:400 .88rem/1.25 Body,sans-serif;color:#c9def6}
+#box .raceCard div+div{border-top:1px solid #89b6cf3d}
+#box .raceCard i{font:italic 700 1.24rem Race;color:#ffab67}
+#box .raceCard b{display:block;color:white;font-size:1.15rem}
+#race.sailing #stat{font-variant-numeric:tabular-nums;font-size:clamp(1.5rem,4.5vh,2.7rem)}
+#race.sailing #remaining{white-space:nowrap}
+@media(max-aspect-ratio:9/10){
+  #race.sailing.touch #feed{top:22%;max-width:58%}
+  #race.sailing.touch #chain{top:15.5%}
+}
+#stage[data-sport=skate] #home nav #hubLink{position:relative;padding-bottom:.62em}
+#stage[data-sport=skate] #hubLink::after{content:'Last Sailing';position:absolute;bottom:5%;font:700 clamp(9px,1.28vh,12px) Body;text-transform:none;letter-spacing:.02em}
+@media(max-height:560px) and (min-aspect-ratio:1/1){
+  #stage[data-sport=skate] #hubLink::after{font-size:9px;bottom:2%}
+  #race.sailing.touch #feed{top:16%;font-size:.82rem}
+}

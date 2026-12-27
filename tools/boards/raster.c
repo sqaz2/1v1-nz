@@ -7,7 +7,7 @@ typedef struct {float x,y,d,u,v,r,g,b;} Point;
 #define NV 144000
 #define NI 456000
 #define SM 768
-#define NT 24
+#define NT 25
 #define LEVELS 9
 #define NEAR .19f
 #define NOCAST 32

@@ -2,11 +2,42 @@
 
 Apex Tour brings two games to [1v1.nz](https://1v1.nz/). The goal is for a player to finish a run in a spare minute, see exactly where they lost time or points and want to try a different line. Friends can race on one device or send runs to each other.
 
+## Milestone 5 · Ferry Heights
+
+[Play Last Sailing](https://1v1.nz/streetline/?course=19&event=sailing) or open **Streetline → Breakwater → Last Sailing**. Start with **Ticket hall**. Ride straight, tap the right half in the air, then swipe right once on the rail and hold the new stance for six metres. On a keyboard or controller, press X once in the air and once on the rail. Finish ahead of Kit. A missed line offers a short practice run just before that obstacle and a button to race the same rival again.
+
+The tour now has **eleven skate parks, nine snow events, 60 solo goals and 25 kits**. [Ferry Heights](https://1v1.nz/streetline/?course=19) is a second layout of Breakwater at sunset. The west parking deck climbs 10.25 metres above the promenade. Take the descent to Sea wall, cut across the viaduct or go through the terminal. Both side ledges count at Kingfisher. The original [Breakwater](https://1v1.nz/streetline/?course=18) still runs its market traffic and sponsor events.
+
+| Event | How to progress | Reward |
+| --- | --- | --- |
+| Qualifiers | Beat any two of Kit in Ticket hall, Bea in Roof rush and Mo in Dry dock. Land the first two lines in order within 20 seconds. | Pilot and finals on qualified routes |
+| Finals | Beat the faster rider through all four lines within 40 seconds. Win the remaining qualifier to open its final. | Afterdeck for a first win and Skipper for all three |
+| Westbound and Eastbound | Win a final to enter. After Clock out, follow the arrows past the bridge and turn for Seabird or Low tide. Beat Indy and Vale within 54 seconds each. | Beacon |
+| Ferry lines | Collect all 12 across victories and completed solo score runs. Pause to pin a destination. The dotted line goes around buildings. | Signal |
+| Score run | In 120 seconds, land three ferry lines, two double styles and a six-trick chain. | Three goal ticks, best ghost and medals at 10,500, 24,500 and 42,000 |
+
+**Practice.** Choose **Practise a single line** for any of the 12 starts, including the final obstacles. Each try has a 15-second limit. For an untimed ride, choose **Explore**. The race briefing also offers route practice or a start just before the cross-town turn. Practice, duels and missed races leave the career records alone.
+
+### Implementation and release checks
+
+- Keep course IDs 0–18 and kit indices 0–19 stable. Ferry Heights is course 19, map 14. The new `circuit.sailing` section of `1v1.boards.1` holds a version, 12 line bits and each victory's fastest complete set of splits in ticks. Keep the race and line IDs stable. Only qualified wins load. Existing control bindings, Classic's separate save, cup marks and challenge format stay in place.
+- `boards/heights.mjs` defines streets, line requirements and pin routing. `boards/sailing.mjs` builds five rivals from the same 90 Hz input simulation as a player. The ghost follows its own successful run. A tie requires another try. `boards/manifest.mjs` supplies the briefings and live instructions. Neither scripts nor practice starts can award an ordinary score record through the race flow.
+- `boards/quay.mjs` draws the terminal, rooftop, ferry and lighthouse. `boards/footpaths.mjs` varies destinations, stops and sidesteps while retaining the four/eight pedestrian limits. Both riders use adjusted foot contact and a remount after a bail. The chase camera clears the changing ground level. Keep WebGL and Wasm texture slots 0–24 in sync. See the [asset register](BOARD-RESEARCH.md).
+- Before editing, all 84 public board files matched [b4df3f9](https://github.com/sqaz2/1v1-nz/commit/b4df3f9cb1c74a19ff65ba79211e32f6766e83d6). Four control sequences across the 19 earlier courses matched over 556,494 ticks and 69,587 sampled states. Repeat with `node tools/boards/compare-replays.mjs ../previous-release`.
+- Build, type checking and 43 board tests passed. The tests include all eight races, 12 practice starts, routes to all pins from 32 positions, over 22,000 camera clearance checks, both rigs, profile migration and low storage. The arcade-wide suite has a pre-existing Bomberman hot-takeover failure at `tests/bomberman-live.mjs:36` on the parent too.
+- Chromium 158 covered 320 × 568, 412 × 867 and 890 × 412 touch layouts, WebGL 2 through SwiftShader, software rendering and Classic. The touch runs cleared Ticket hall in 7.28 seconds and Roof rush in 5.36, with a reload between them. The 44-second keyboard clip uses stepped browser frames and game effects. It shows two qualifiers and a Roof rush final. Physical phone performance and first-time player difficulty remain unmeasured.
+
+### Milestone 6 · Next work
+
+1. Watch new riders find the terminal, retry a missed trick and choose a cross-town route. Measure sustained frame times on a Pixel 9 Pro and a midrange phone before increasing the pedestrian budget. Check portrait, landscape, battery use, temperature and a real controller.
+2. Let riders compare their line splits against their own winning run and challenge a friend on the same sequence. Preserve old challenge links and all 20 course IDs. Prioritize the biggest source of missed turns or repeated bails from playtesting.
+3. Follow with Frostline's dedicated winter venue, winter clothing rigs and a linked mountain route challenge. Keep both Frostline URLs, the Summit Cup, all 60 solo goals, both save keys and every existing control scheme. Compare 80 replays and repeat the production checks below.
+
 ## Milestone 4 · Breakwater
 
 Start with [Streetline at Breakwater](https://1v1.nz/streetline/?course=18). Choose **Breakwater → Next · Shop drop**. Let the ramp lift the board, then tap the right half of the screen once in the air. On keyboard or a controller use X. The second line teaches a grind switch. The third asks for a spin with a style trick. Completing all three earns the Foam kit.
 
-There are now **ten skate parks, nine snow events, 57 solo goals and 20 kits**. The tenth park is a 264 × 328 metre waterfront district. Twelve blocks divide the market, clock square and freight streets. The west side rises to a promenade. On the east side a bank drops into the old dry dock. Watch for cars when crossing the market. Pedestrians turn to look but have no collision or dialogue.
+Breakwater brought the tour to **ten skate parks, nine snow events, 57 solo goals and 20 kits**. The tenth park is a 264 × 328 metre waterfront district. Twelve blocks divide the market, clock square and freight streets. The west side rises to a promenade. On the east side a bank drops into the old dry dock. Watch for cars when crossing the market. Pedestrians turn to look but have no collision or dialogue.
 
 | Where to ride | What to try | What carries over |
 | --- | --- | --- |
@@ -38,7 +69,7 @@ Cloudflare Pages published [8761589](https://github.com/sqaz2/1v1-nz/commit/8761
 
 Keep preload URLs in the two HTML entries rooted at `/boards/`. On production, the response Link header resolves relative URLs against the game URL before the browser reads the HTML base element. During the first check that requested the arcade HTML fallback for both covers. Verify the actual response header as well as the rendered game after deployment.
 
-### Milestone 5 · Development priorities
+### Milestone 5 · Original brief
 
 1. Compare the current main revision to production before editing. Record the same inputs in both builds. Keep the freedom and replay value of PS2-era skate games as a benchmark. Compare rider silhouettes, surface detail and lighting with Swatter Fly. Use original work and assets cleared for commercial redistribution.
 2. Give the waterfront more varied routes. Start with an accessible ferry terminal interior, a rooftop descent that reconnects to the promenade and distinct sight lines at intersections. Add alternate approaches to existing gaps. Test navigation with first-time riders and check every camera collision along the new lines.
@@ -77,7 +108,7 @@ npm run test:boards
 | Game | First ride | Next skill | Long-term goal |
 | --- | --- | --- | --- |
 | [Frostline](https://1v1.nz/frostline/) | Boost through Pine Ridge | Carve a clean slalom or land a trick out of a grind | 27 goals and gold across nine mountain events |
-| [Streetline](https://1v1.nz/streetline/) | Learn a kickflip in Ross Plaza | Link transfers in The Foundry, then take the outside stars on Lantern Pier | 30 goals and gold across ten parks |
+| [Streetline](https://1v1.nz/streetline/) | Learn a kickflip in Ross Plaza | Link transfers in The Foundry, then take the outside stars on Lantern Pier | 33 goals and gold across eleven parks |
 | [Frostline Classic](https://1v1.nz/frostline/classic/) | Resume the original tour | Original sliding controls | Existing six-course campaign |
 
 A scored solo finish saves new goals even if the player missed their personal best. Practice, free ride and duels leave solo records alone. Glacier, Sunburn, Alpenglow and Neon reward sport-specific goals. Headliner still takes 45 goals across both sports. The locker shows the requirements before a kit is earned.

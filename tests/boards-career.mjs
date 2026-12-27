@@ -52,7 +52,7 @@ function follow(points){
 function street(s) {
   const k={}
   if(s.c.map===1&&s.t<1.2)return {manual:true}
-  const line=({1:0,2:3.65,3:4,7:0,8:3.8,9:0,10:0,11:3,12:0,13:0})[s.c.map]
+  const line=({1:0,2:3.65,3:4,7:0,8:3.8,9:0,10:0,11:3,12:0,13:0,14:0})[s.c.map]
   k.dir=aim(s,line,s.z+Math.sign(Math.cos(s.heading))*10)
   if(s.rail){
     if(!s.railStyle)k.trick=true
@@ -87,5 +87,5 @@ test('every goal has an input-only route from spawn',()=>{
   }
   const missing=tour.flatMap(c=>completed(save,c).filter(g=>!g.done).map(g=>c.name+' / '+g.label))
   assert.deepEqual(missing,[])
-  assert.equal(goalCount(save),57)
+  assert.equal(goalCount(save),60)
 })
