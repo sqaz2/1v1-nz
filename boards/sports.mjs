@@ -55,11 +55,11 @@ export function blocks(c){
 // The middle boulevard teaches a jump. The short side streets link the outer lines.
 export function plaza(c){
   let objects=[],w=c.width/2,l=c.length/2,map=c.map
-  const feature=(type,x,z,a=0,length=12,r=3.45,high=false)=>objects.push({
-    type,x,z,a,sin:Math.sin(a),cos:Math.cos(a),length,r,high,id:objects.length
+  const feature=(type,x,z,a=0,length=12,r=3.45,high=false,spot,second,ledge)=>objects.push({
+    type,x,z,a,sin:Math.sin(a),cos:Math.cos(a),length,r,high,id:objects.length,...(ledge?{ledge:true}:{}),...(spot===undefined?{}:{spot,second:!!second})
   })
-  const ramp=(x,z,a=0,big=false)=>feature('ramp',x,z,a,big?12:10,big?4.75:4,big)
-  const rail=(x,z,a=0,length=18)=>feature('rail',x,z,a,length,1.43)
+  const ramp=(x,z,a=0,big=false,spot)=>feature('ramp',x,z,a,big?12:10,big?4.75:4,big,spot)
+  const rail=(x,z,a=0,length=18,spot,second,ledge)=>feature('rail',x,z,a,length,1.43,false,spot,second,ledge)
   const pad=(x,z,a=0)=>feature('pad',x,z,a,6,2.1)
   if(map>=7){
     parkFeatures(map,{ramp,rail,pad,star:(x,z)=>feature('star',x,z,0,0,3)})

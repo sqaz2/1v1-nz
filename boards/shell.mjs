@@ -22,7 +22,10 @@ export function mount(){
           <button class="btn versus" data-do="duel"><span data-icon="duel"></span>1v1 duel</button>
           <button class="btn versus" data-do="daily"><span id="dailyIcon" data-icon="daily"></span>Daily rival</button>
         </div>
-        <button class="btn" data-do="courses"><span data-icon="map"></span>Courses<span id="taskCount"></span></button>
+        <div class="pair circuit">
+          <button class="btn" data-do="courses"><span data-icon="map"></span>Courses<span id="taskCount"></span></button>
+          <button class="btn" data-do="hub" id="hubLink"><span data-icon="flag"></span>Breakwater</button>
+        </div>
         <div class="pair">
           <button class="btn freeride" data-do="free"><span data-icon="infinity"></span>Free ride</button>
           <button class="btn" data-do="locker"><span data-icon="hanger"></span>Locker</button>
@@ -58,6 +61,7 @@ export function mount(){
       <div class="progress"><div id="course"></div><div id="distance"><span id="progress"></span></div><small id="remaining"></small></div>
       <button class="iconbtn" data-do="pause" aria-label="Pause" data-icon="pause"></button>
     </div>
+    <div id="tracker" hidden><b></b><span></span></div>
     <div id="split" hidden></div>
     <div id="chain" hidden><b></b><i></i></div>
     <div id="balance" hidden>

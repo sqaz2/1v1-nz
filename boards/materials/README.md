@@ -5,6 +5,7 @@ The lighting, signage, foliage, clothing prints and window art are built by the 
 | Surface or sky | Source | Creator |
 | --- | --- | --- |
 | Packed snow | [Snow 02](https://polyhaven.com/a/snow_02) | Rob Tuytel |
+| Market footpaths | [Herringbone Pavement](https://polyhaven.com/a/herringbone_pavement) | Charlotte Baglioni |
 | Skate plaza | [Concrete Floor](https://polyhaven.com/a/concrete_floor) | eye-candy.xyz |
 | Aggregate and rock | [Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) | Rob Tuytel |
 | Clothing | [Denim Fabric](https://polyhaven.com/a/denim_fabric) | Rob Tuytel |
@@ -21,4 +22,4 @@ The lighting, signage, foliage, clothing prints and window art are built by the 
 
 Each surface is a 512 × 512 conversion of the 1K diffuse map. Each sky uses the tonemapped panorama resized to 4096 × 2048 and cropped to the 1024 rows beginning at row 90. The renderer normalizes the surface colours and builds mipmaps when a sport loads.
 
-The two hawk and river murals in `murals.webp` were generated for Streetline using OpenAI image generation. The nine park cards in `boards/parks/` use renders from the game engine.
+The two hawk and river murals in `murals.webp` were generated for Streetline using OpenAI image generation. The shopfronts and graffiti in `breakwater.webp` were generated for the district with OpenAI image generation. The [asset register](../../docs/BOARD-RESEARCH.md) records the conversions, vehicle models, crowd meshes and licensing. The ten park cards in `boards/parks/` use renders from the game engine.

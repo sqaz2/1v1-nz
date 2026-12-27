@@ -17,7 +17,8 @@ bm.to_mesh(obj.data)
 bm.free()
 obj.modifiers.clear()
 mod=obj.modifiers.new('Mobile','DECIMATE')
-mod.ratio=.054
+crowd = out.endswith("-walk")
+mod.ratio=.0038 if crowd else .054
 bpy.ops.object.modifier_apply(modifier=mod.name)
 mesh=obj.data
 mesh.calc_loop_triangles()
@@ -59,6 +60,7 @@ with open(out+'.bin','wb') as f:
     for v in bones:f.write(struct.pack('<3f',*v))
     f.write(data)
     f.write(struct.pack('<'+'H'*len(ids),*ids))
+if crowd: sys.exit(0)  # Shares the full rider texture.
 # Convert the embedded base-colour material at its original UV layout.
 raw=pathlib.Path(source).read_bytes()
 n=struct.unpack_from('<I',raw,12)[0]

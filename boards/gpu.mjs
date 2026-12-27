@@ -97,7 +97,7 @@ void main(){
       float sky=smoothstep(-.09,.19,refl.y);
       curve*=.65+.56*sky;
       c+=vec3(.82,.94,1.)*(pow(high,30.)*.83*lit+rim*rim*.17+sky*.11);
-    }else if(layer==1||layer==2||layer==5){
+    }else if(layer==1||layer==2||layer==5||layer==23){
       // Ice grains and polished surfaces pick up a broad grazing highlight.
       float polish=layer==1?.11:layer==2?.065:.16;
       c+=polish*lit*(pow(high,11.)+pow(rim,4.)*.43)*vec3(1.,.97,.88);
@@ -138,7 +138,7 @@ export function accelerator(){
   }
   const maps=gl.createTexture(),target=gl.TEXTURE_2D_ARRAY
   gl.bindTexture(target,maps)
-  gl.texStorage3D(target,10,gl.RGBA8,512,512,22)
+  gl.texStorage3D(target,10,gl.RGBA8,512,512,24)
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
   const ext=gl.getExtension('EXT_texture_filter_anisotropic')
   if(ext)gl.texParameterf(target,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
@@ -163,7 +163,7 @@ export function accelerator(){
     canvas,
     upload(api){
       gl.activeTexture(gl.TEXTURE0)
-      for(let id=1;id<22;id++){
+      for(let id=1;id<24;id++){
         const a=new Uint8Array(api.memory.buffer,api.texture_ptr(id),512*512*4)
         gl.texSubImage3D(target,0,0,0,id,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,a)
       }

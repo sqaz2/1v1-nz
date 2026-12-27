@@ -1,5 +1,6 @@
 // Two-way features, defined in metres. A common list is used by the physical
 // contacts, the camera, the minimap and the route tests.
+import {harbour,objects,lots} from './breakwater.mjs'
 import {newParks,streetObjects} from './lines.mjs'
 export const cityParks = [
   {name:'Lantern Pier',sport:'Night session',map:7,level:'Medium',limit:80,base:10,
@@ -11,9 +12,10 @@ export const cityParks = [
   {name:'Sky Garden',sport:'Rooftop final',map:9,level:'Expert',limit:60,base:12,
     width:152,length:168,goal:[6500,14400,24500],edge:'#ac68ff',
     tip:'Start on the big air line. Carve around the gardens and use the diagonal rails to reach the outside stars.'}
-].concat(newParks).map(c=>({...c,gear:'skate',kind:'park',town:true,seed:c.map*371,len:c.length,w:c.width/2,line:[0,0]}))
+].concat(newParks,harbour).map(c=>({...c,gear:'skate',kind:'park',town:true,seed:c.map*371,len:c.length,w:c.width/2,line:[0,0]}))
 
 export function parkBlocks(map, add) {
+  if(map===13)return lots(add)
   for (const side of [-1,1]) {
     if (map===7) {
       add(31*side, -19*side, 9, 20, 7, 'pier')
@@ -32,6 +34,7 @@ export function parkBlocks(map, add) {
   }
 }
 export function parkFeatures(map, {ramp,rail,pad,star}) {
+  if(map===13)return objects({ramp,rail,pad,star})
   if(map>=10)return streetObjects(map,{ramp,rail,pad,star})
   const cross = Math.PI/2
   if (map===7) {

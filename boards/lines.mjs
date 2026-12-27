@@ -1,5 +1,6 @@
 // Streetline terrain. The imported pool is shared by the visual mesh, the
 // height queries, the inset, and the rideable paths. See GodotSkate-LICENSE.txt.
+import {harbourY,bendPoints} from './breakwater.mjs'
 import {pool,deck,loopA,loopB,loopC} from './bowl-data.mjs'
 
 const {sin,cos,atan2,hypot,abs,max,min,floor}=Math
@@ -45,6 +46,7 @@ export function path(points,closed=true){
   }
   return {points,closed,edges,length,curve:true,type:'coping'}
 }
+export const freightRail={...path(bendPoints,false),spot:7,type:'rail'}
 export const rims=[loopA,loopB,loopC].map(src=>path(src.map(([x,z])=>[x/1000,z/1000])))
 export function onCurve(line,at){
   const t=line.closed?wrap(at,line.length):max(0,min(at,line.length))
@@ -54,10 +56,10 @@ export function onCurve(line,at){
   const e=a[lo]
   return {x:e.x+e.sin*(t-e.at),z:e.z+e.cos*(t-e.at),direction:atan2(e.sin,e.cos)}
 }
-export function closestRim(x,z,heading,limit=1.15){
+export function closestRim(x,z,heading,limit=1.15,paths=rims){
   const sx=sin(heading),sz=cos(heading)
   let result=null
-  for(const line of rims)for(const e of line.edges){
+  for(const line of paths)for(const e of line.edges){
     let u=x-e.x,v=z-e.z
     if(abs(u)>e.d+limit||abs(v)>e.d+limit)continue
     let d=max(0,min(e.d,u*e.sin+v*e.cos)),r=hypot(u-d*e.sin,v-d*e.cos)
@@ -72,7 +74,8 @@ export function stepCurve(s,dt){
   const line=s.rail
   const speed=max(s.v,5.4)
   s.railDist+=speed*dt
-  s.pathOffset=wrap(s.pathOffset+speed*dt*s.railSign,line.length)
+  const offset=s.pathOffset+speed*dt*s.railSign
+  s.pathOffset=line.closed?wrap(offset,line.length):min(line.length,max(0,offset))
   const pos=onCurve(line,s.pathOffset)
   s.x=pos.x;s.z=pos.z
   let delta=pos.direction+(s.railSign<0?Math.PI:0)-s.heading
@@ -83,6 +86,7 @@ export function stepCurve(s,dt){
 const rise=(d,r,h)=>d>=r?0:h*(1-Math.sqrt(max(0,1-Math.min(1,1-d/r)**2)))
 export function groundY(c,x,z){
   switch(c.map){
+    case 13:return harbourY(x,z)
     case 10:return poolY(x,z)
     case 11:{
       const a=rise(c.w-2.6-abs(x),8,3.7),b=rise(c.length/2-2.6-abs(z),9,3.6)

@@ -4,10 +4,10 @@ typedef unsigned U;
 typedef struct {float x,y,z,nx,ny,nz,u,v; U rgb,mat;} Vertex;
 typedef struct {float x,y,d,u,v,r,g,b;} Point;
 #define PIXELS 2260000
-#define NV 108000
-#define NI 390000
+#define NV 144000
+#define NI 456000
 #define SM 768
-#define NT 22
+#define NT 24
 #define LEVELS 9
 #define NEAR .19f
 #define NOCAST 32

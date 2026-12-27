@@ -1,4 +1,5 @@
-import {closestRim,stepCurve,groundY} from './lines.mjs'
+import {traffic,initDistrict,landedLine,railLine,streetTick} from './breakwater.mjs'
+import {freightRail,closestRim,stepCurve,groundY} from './lines.mjs'
 import {doubles,extension,plaza,blocks,routes,moves,railStyles,styleMove,slideLabels,turnLabels} from './sports.mjs'
 // World-space metres, seconds. Discrete input events are consumed once, at a fixed tick.
 export const step = 1 / 90
@@ -45,7 +46,14 @@ export const suits=[
   ['Alpenglow','#e03cad','#ffb4ee','#6629c4','#ffb324'],
   ['Neon','#222036','#514078','#0c081f','#48ffbd'],
   ['Nightshift','#296dff','#aafe45','#2a2153','#75edfb'],
-  ['Headliner','#f5c248','#fffbd9','#af601d','#0e1324']
+  ['Headliner','#f5c248','#fffbd9','#af601d','#0e1324'],
+  ['Foam','#30dcb4','#edfff4','#105450','#ffac42'],
+  ['Sunset','#ef5928','#ffb422','#63172f','#34e3c0'],
+  ['Kingfisher','#0962a3','#60d6f6','#121c36','#ff812c'],
+  ['Podium','#fff1c8','#ffcf37','#704315','#e20737'],
+  ['Bluebird','#3265ee','#82edff','#13204e','#fef223'],
+  ['Daybreak','#ff86a6','#fff2b3','#693664','#c3fff8'],
+  ['Courier','#af1f49','#ff847b','#2b1b27','#ffc444']
 ]
 export function centre(c,z){
   let p=clip(z/c.len)*(c.line.length-1),i=Math.floor(p),f=p-i
@@ -96,7 +104,7 @@ export function course(id){
 }
 export function create(id,free=false){
   const c=tour[id]
-  return {id,c,obs:course(id),blocks:c.town?blocks(c):[],free:!!(free&&c.town),heading:0,turnBack:0,lastBank:-4,stars:0,unique:new Set(),angleSpeed:0,
+  const state={id,c,obs:course(id),blocks:c.town?blocks(c):[],free:!!(free&&c.town),heading:0,turnBack:0,lastBank:-4,stars:0,unique:new Set(),angleSpeed:0,
     skills:{pads:0,gateRun:0,bestGates:0,airMoves:0,flips:0,mix:0,grinds:0,switches:0,exits:0,transfers:0,manual:0,kickflips:0},
     balance:0,manual:0,weight:0,sway:0,manualLock:false,style:0,move:'',lastName:'',link:0,departed:-100,transfer:false,railSign:1,
     t:0,z:c.town?-c.length/2+9:0,x:0,dx:0,v:6,lean:0,boost:55,burst:0,boosting:false,fall:0,air:0,vy:0,
@@ -104,15 +112,18 @@ export function create(id,free=false){
     score:0,gates:0,passed:0,maxCombo:0,topSpeed:0,landed:0,done:false,events:[],track:[],tick:0,
     trace:[],bots:(c.pace||[]).map((pace,i)=>({pace,x:[-3.4,3.5,0][i],z:[3,2,6][i],v:6,lean:0,air:0,vy:0,
         name:['Rio','Kai','Sol'][i],suit:[3,2,1][i],lane:[-3.4,3.5,0][i]}))}
+  return c.map===13?initDistrict(state):state
 }
 const emit=(s,kind,label='',detail='')=>s.events.push({kind,label,detail})
 function bail(s,reason){
+  s.impact=clip(s.v/14,.35,1);s.takeoff=null
   s.stall=0;s.exitTrick=false;s.skills.gateRun=0
   s.railStyle=0;s.queue=null;s.transfer=false;s.link=0;s.fall=1.02; s.v*=.39;s.dx*=.2;s.air=s.vy=s.combo=s.flip=s.spin=s.hold=s.burst=0
   s.weight=s.sway=s.manual=s.balance=s.style=0;s.move='';s.manualLock=true;s.rail=s.turn=null;s.tricks=[];s.grabbing=false;s.crashes++;s.boosting=false
   emit(s,'crash','Wipeout',reason)
 }
 function launch(s,power){
+  s.takeoff=null
   if(s.c.map>=10)s.lastFloor=groundY(s.c,s.x,s.z)
   s.exitTrick=s.departed===s.t&&s.qualifiedRail&&['snow','skate'].includes(s.c.gear)
   s.queue=null;s.transfer=false;s.style=0;s.move='';s.onRamp=power>8;s.lip=s.onRamp?1.27:s.departed===s.t?.68:0;s.flight=power/8;s.vy=power;s.air=.04;s.flip=s.spin=s.hold=0;s.tricks=[];s.turn=null;emit(s,'pop')
@@ -161,7 +172,18 @@ function airStep(s,k,dt){
     s.lastFloor=floor
   }
   s.air+=s.vy*dt-8*dt*dt;s.vy-=16*dt
+  // Catch the trucks on the way down, before the wheels sink through a
+  // ledge. The same segment acceptance is used by the ground lock below.
+  if(s.lines&&s.air>0&&s.air<.74&&s.vy<0&&altitude(s)<=.715&&s.v>4&&s.t-s.departed>.36){
+    for(const o of s.obs){
+      if(o.type!=='rail')continue
+      const x=s.x-o.x,z=s.z-o.z,along=x*o.sin+z*o.cos,align=Math.cos(s.heading-o.a)
+      if(Math.abs(align)>.69&&Math.abs(along)<o.length/2&&along*Math.sign(align)<=o.length*.26&&
+        Math.abs(x*o.cos-z*o.sin)<=o.r){s.air=0;break}
+    }
+  }
   if(s.air<=0){
+    s.landingTime=s.t;s.impact=clip(-s.vy/13,.25,1)
     s.air=s.vy=s.spin=s.flip=s.style=0;s.move='';s.queue=null;s.grabbing=false
     if(s.turn){
       if(s.turn.phase<.83&&s.turn.phase>.13){bail(s,'Start the rotation earlier');return}
@@ -190,6 +212,7 @@ function airStep(s,k,dt){
       s.exitTrick=false
       const base=s.onRamp?points:Math.round(points*(s.c.town?.49:.32))
       reward(s,base+(exit?350:0),[exit?'Rail out':'',spins?spins*360+'°':'',flips?((flips>1?flips+'× ':'')+'Flip'):'',...moves,grab?held:''].filter(Boolean).join(' + '))
+      if(s.lines)landedLine(s,spins,flips,grab,moves,exit)
     }else emit(s,'land')
     if(variety&&s.c.kind==='park'){s.score+=1000;emit(s,'power','All three styles','+1,000 pts')}
   }
@@ -206,8 +229,9 @@ function slideOff(s){
   const shift=s.railStyle&&s.railDist-s.railStyleStart>=2
   s.qualifiedRail=dist>2
   if(s.qualifiedRail){s.skills.grinds++;if(shift)s.skills.switches++}
-  if(coping&&dist>2)s.skills.coping=(s.skills.coping||0)+dist
-  if(dist>2)reward(s,Math.round(dist*(coping?48:34))+(shift?275:0),shift?railStyles[s.c.gear][s.railStyle-1]:coping?'Pool grind':slideLabels[s.c.gear])
+  if(s.lines)railLine(s,s.lastRail,dist,shift)
+  if(coping&&dist>2&&!s.lines)s.skills.coping=(s.skills.coping||0)+dist
+  if(dist>2)reward(s,Math.round(dist*(coping?48:34))+(shift?275:0),shift?railStyles[s.c.gear][s.railStyle-1]:coping&&!s.lines?'Pool grind':slideLabels[s.c.gear])
   s.railStyle=0
 }
 function advanceBots(s,dt){
@@ -315,7 +339,7 @@ export function altitude(s){
       const fraction=clip(airtime(s)/s.flight)
       return Math.max(.001,s.air+(s.lip||0)*fraction)
     }
-    if(s.rail?.curve)return .082-groundY(s.c,s.x,s.z)
+    if(s.rail?.curve&&!s.lines)return .082-groundY(s.c,s.x,s.z)
   }
   return s.air?s.air+(s.lip||0)*clip(airtime(s)/s.flight):s.rail?.68:0
 }
@@ -354,14 +378,15 @@ export function endRide(s){
   s.done=true;emit(s,'end')
 }
 function findCoping(s,k){
-  if(s.c.map!==10||s.rail||s.fall||s.air||s.stall||s.t-s.departed<.45||s.v<3.2)return
-  const hit=closestRim(s.x,s.z,s.heading,1.32)
+  if((s.c.map!==10&&!s.lines)||s.rail||s.fall||s.air||s.stall||s.t-s.departed<.45||s.v<3.2)return
+  const hit=s.lines?closestRim(s.x,s.z,s.heading,1.15,[freightRail]):closestRim(s.x,s.z,s.heading,1.32)
   if(!hit)return
-  if(k.manual&&!k.jump){
+  if((s.lines?Math.abs(hit.alignment)>.75:k.manual)&&!k.jump){
+    s.railCorrected=false
     s.rail=hit.line;s.railEntry=s.railDist=0;s.pathOffset=hit.at;s.railSign=hit.side
     s.manual=s.balance=s.angleSpeed=s.turnBack=0
     s.transfer=s.t-s.departed<3.6&&s.lastRail!==s.rail
-    emit(s,'rail','Pool grind','Balance, then jump out')
+    emit(s,'rail',s.lines?'Snake run':'Pool grind','Balance, then jump out')
   }
 }
 function bankTricks(s,k,oldX,oldZ){
@@ -376,7 +401,15 @@ function bankTricks(s,k,oldX,oldZ){
 }
 function finishTownTick(s){
   const c=s.c
+  // Visual phases use distance and time, independent of renderer frame rate.
+  if(!s.air&&!s.rail&&!s.fall)s.wheel=((s.wheel||0)+s.v*step/.037)%(Math.PI*2)
+  if(s.fall||s.air||s.rail||s.manual||s.stall)s.push=0
+  else if(s.push||s.t<.3||s.boosting||s.v<c.base*.67){
+    const next=(s.push||0)+step*(s.boosting?1.47:1.17)
+    s.push=next>=1?0:next
+  }
   s.topSpeed=Math.max(s.topSpeed,s.v)
+  if(s.lines)streetTick(s)
   if(!s.free&&s.tick%9===1)recordFrame(s)
   if(!s.free&&s.t+1e-6>=c.limit){s.t=c.limit;endRide(s)}
 }
@@ -403,6 +436,12 @@ function rideTown(s,k,dt,dir){
   if(k.reverse&&!s.air&&!s.rail&&!s.fall&&!s.turnBack){s.turnBack=.42;s.turnDir=dir<0?-1:1}
   const speed=s.fall?2:k.brake?0:s.manual?c.base*.88:c.base+(boost?5:0)+(s.burst?3:0)
   s.v+=clip(speed-s.v,-dt*(k.brake?23:12),dt*8)
+  // Only Breakwater changes the handling. Preserve every legacy input log.
+  if(s.lines&&!s.fall&&!s.rail&&!s.air&&!k.brake){
+    const dx=Math.sin(s.heading)*.32,dz=Math.cos(s.heading)*.32
+    const rise=groundY(c,s.x+dx,s.z+dz)-groundY(c,s.x-dx,s.z-dz)
+    s.v=clip(s.v-dt*(13*rise/Math.hypot(.64,rise)+Math.abs(s.angleSpeed)*.54),0,22)
+  }
   s.lean=mix(s.lean,dir,dt*9)
   s.angleSpeed=mix(s.angleSpeed,dir*(s.air?.5:1.84),dt*10.8)
   if(s.turnBack>0){
@@ -410,13 +449,18 @@ function rideTown(s,k,dt,dir){
   }else if(!s.rail)s.heading+=s.angleSpeed*dt
   if(s.rail?.curve){
     stepCurve(s,dt)
+    if(s.lines){
+      // Signed direction and time-dependent balance adapted from GodotSkate.
+      s.balance+=dt*s.railSign*(.16+.007*s.railDist)
+      if(dir*s.balance<-.015)s.railCorrected=true
+    }
     s.balance+=dt*dir*1.85
     if(k.trick)shiftGrind(s,k.railSide||dir)
-    if(Math.abs(s.balance)>1)bail(s,'Countersteer on the coping')
-    else if(k.jump||k.brake){
+    if(Math.abs(s.balance)>1)bail(s,s.lines?'Countersteer on the bend':'Countersteer on the coping')
+    else if(k.jump||k.brake||!s.rail.closed&&(s.pathOffset<=0||s.pathOffset>=s.rail.length)){
       slideOff(s)
       s.heading+=dir*.69
-      if(k.jump){launch(s,8.1);s.lip=.082}
+      if(k.jump){launch(s,8.1);s.lip=s.lines?.68:.082}
     }
   }else if(s.rail){
     let o=s.rail
@@ -424,7 +468,14 @@ function rideTown(s,k,dt,dir){
     let d=(s.railDist-o.length/2)*s.railSign
     s.x=o.x+d*o.sin;s.z=o.z+d*o.cos
     if(k.trick)shiftGrind(s,k.railSide||dir)
-    if(k.jump||s.railDist>=o.length||k.brake)slideOff(s)
+    if(s.lines){
+      // Increasing time on the trucks amplifies drift. A short tap shifts
+      // stance, while small corrections continue to act through the meter.
+      const d=s.railDist-s.railEntry
+      s.balance+=dt*(s.railSign*(.13+.012*d)+.14*Math.sin(3*s.t)+dir*1.68)
+      if(Math.abs(s.balance)>1)bail(s,'Countersteer on the rail')
+    }
+    if(s.rail&&(k.jump||s.railDist>=o.length||k.brake))slideOff(s)
   }else{
     s.x+=Math.sin(s.heading)*s.v*dt;s.z+=Math.cos(s.heading)*s.v*dt
   }
@@ -457,13 +508,24 @@ function rideTown(s,k,dt,dir){
       s.railEntry=s.railDist
       s.rail=o;s.heading+=Math.asin(Math.sin(o.a-s.heading)*s.railSign);s.angleSpeed=0
       s.transfer=!!(s.lastRail&&o!==s.lastRail&&s.t-s.departed<3.6)
+      if(s.lines){
+        s.balance=0;s.x=o.x+along*o.sin;s.z=o.z+along*o.cos
+        s.v=Math.max(4.1,s.v*Math.abs(alignment))
+      }
       s.manual=0;emit(s,'rail',slideLabels[c.gear],'Jump to dismount')
     }
     if(last*along<=0&&last!==along){
       if(o.type==='ramp'&&s.v>3&&Math.abs(alignment)>.35){
-        launch(s,(o.high?13:10.4)+Math.min(s.v*.085,1.8));emit(s,'kicker')
+        launch(s,(o.high?13:10.4)+Math.min(s.v*.085,1.8))
+        if(s.lines){s.takeoff=o;s.launchDir=Math.sign(alignment)}
+        emit(s,'kicker')
       }else if(o.type==='pad'){s.burst=1.4;s.boost=Math.min(100,s.boost+25);emit(s,'power','Surge','+25 boost')}
     }
+  }
+  if(s.lines&&!s.fall&&!s.rail&&s.air<1.48&&Math.abs(Math.abs(s.x)-8.6)<1.04){
+    traffic(s.t,(x,z)=>{
+      if(!s.fall&&Math.abs(s.x-x)<1.04&&Math.abs(s.z-z)<2.04)bail(s,'Traffic · jump or use the pavement')
+    })
   }
   bankTricks(s,k,oldX,oldZ)
   // A glancing approach to a storefront keeps you moving along the bank.

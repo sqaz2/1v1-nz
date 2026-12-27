@@ -78,8 +78,8 @@ function deform(m,rig,tone){
 
 export function skater(m,rig,s,main,trim,pose){
   const {rest:R,transforms:T,id}=rig,hood=id===15,t=s.t||0
-  const {turn,lean,tuck,arc,release,stride,phase,grab,balance,pitch:tilt}=pose
-  const hip=[.035+stride*.081,.106+R[0][1]-.113-.247*tuck-.056*stride+.011*sin(t*5),-.077-.185*tuck]
+  const {turn,lean,tuck,arc,release,stride,phase,grab,balance,pitch:tilt,falling=0}=pose
+  const hip=[.035+stride*.081-.138*tilt-.06*balance*(s.balance||0),.106+R[0][1]-.113-.247*tuck-.056*stride+.011*sin(t*5),-.077-.161*tuck+.046*stride]
   const delta=(a,b)=>sub(R[b],R[a]),span=(a,b)=>hypot(...delta(a,b))
   const place=(i,rot,p)=>{
     const move=sub(p,vec(rot,R[i]))
@@ -88,8 +88,8 @@ export function skater(m,rig,s,main,trim,pose){
   function limb(i,j,a,b){
     const r=align(delta(i,j),sub(b,a));place(i,r,a);return r
   }
-  const twist=.51+.13*stride-.14*lean
-  const leanFwd=.235+tuck*.51
+  const twist=.51+.24*stride-.14*lean+.19*arc-.35*falling
+  const leanFwd=.235+tuck*.54+.18*stride
   const spine=f=>mat(roll(-tilt*.75-lean*.153-.057*stride),mat(yaw(twist*f),pitch(leanFwd*(.55+.45*f))))
   const waist=spine(.33),chest=spine(1)
   place(0,waist,hip)
@@ -104,18 +104,23 @@ export function skater(m,rig,s,main,trim,pose){
   for(let j of [1,-1]){
     const thigh=j===1?1:5,shin=thigh+1,foot=thigh+2
     const push=j<0?stride:0
-    const footDir=yaw(j*.18+push*1.36)
-    const footRot=mat(footDir,pitch(arc*.18-push*.15))
-    const ankle=[j*.232+push*(.16+sin(phase*PI*2)*.57),.109+R[foot][1]+release*(j>0?1:.79)+push*(phase<.64?-.095:.115),-.035+push*.31]
+    const footDir=yaw(j*.18+push*1.49+(j>0?.35*stride:.09*arc))
+    const footRot=mat(footDir,pitch(arc*.23+push*(phase-.46)*1.1))
+    const recovery=clip((phase-.54)/.24)
+    const plant=clip((phase-.11)/.22)*clip((.65-phase)/.12)
+    const ankle=[j*.232+push*(.21+.53*cos(phase*PI))+j*.046*arc,
+      .108+R[foot][1]+release*(j>0?1:.81)-.103*plant+.19*push*recovery+.042*stride*(1-plant),
+      -.035+push*.333+(j>0?.061*arc:0)]
     const top=add(hip,vec(waist,delta(0,thigh)))
     const knee=joint(top,ankle,[j*.36+twist*.52,.01,1],span(thigh,shin),span(shin,foot))
     limb(thigh,shin,top,knee);limb(shin,foot,knee,ankle)
     place(foot,footRot,ankle);place(foot+1,footRot,add(ankle,vec(footRot,delta(foot,foot+1))))
     const clav=j>0?12:20,arm=clav+1,fore=arm+1,hand=arm+2
     place(clav,chest,body(clav))
-    const shoulder=body(arm),spread=balance?.166:s.air?.104:0
-    const offset=vec(yaw(twist),[j*(.273+spread),-.37+spread*1.42-lean*j*.13,.074+j*.156-j*stride*.22+.038*sin(t*4+j)])
+    const shoulder=body(arm),spread=balance?.142+abs(s.balance||0)*.104:s.air?.104:falling*.22
+    const offset=vec(yaw(twist),[j*(.273+spread),-.37+spread*1.42-lean*j*.13+.13*j*(s.balance||0),.074+j*.156-j*stride*.22+.038*sin(t*4+j)])
     let wrist=add(shoulder,offset)
+    if(falling)wrist=add(shoulder,[j*.29,-.32,.29*falling])
     if(grab&&j<0)wrist=[-.168,.234+release,.086]
     const reach=sub(wrist,shoulder)
     wrist=add(shoulder,mul(unit(reach),Math.min(hypot(...reach),(span(arm,fore)+span(fore,hand))*.995)))
@@ -141,4 +146,35 @@ export function skater(m,rig,s,main,trim,pose){
     m.box(0,.012,.131,.068,.014,.008,trim)
     m.pop();m.pop()
   }
+}
+
+// Pedestrian LOD uses the same bind skeleton and clothes as the locker.
+// Feet alternate support and swing. Hands counterbalance the opposite leg.
+export function pedestrian(m,rig,phase,tone,watch=0){
+  const R=rig.rest,T=rig.transforms
+  const shift=[.022*cos(phase),.008-.024*cos(phase*2),0]
+  const put=(i,p,r)=>{
+    const t=sub(p,vec(r,R[i]))
+    for(let k=0;k<3;k++)T.set([...r[k],t[k]],12*i+k*4)
+  }
+  const chain=(i,b,c)=>put(i,b,align(sub(R[i+1],R[i]),sub(c,b)))
+  const chest=yaw(.11*sin(phase)),head=yaw(watch)
+  for(const i of [0,9,10,11,12,16,17,18,19,20])put(i,add(R[i],shift),i>=17&&i<=19?head:chest)
+  for(const j of [-1,1]){
+    const thigh=j===1?1:5,arm=j===1?13:21,f=thigh+2
+    const travel=sin(phase)*j,lift=max(0,j*cos(phase))
+    const ankle=[j*.103,R[f][1]+.129*lift,R[f][2]+.301*travel]
+    const pivot=add(R[thigh],shift)
+    const length=i=>hypot(...sub(R[i+1],R[i]))
+    const knee=joint(pivot,ankle,[0,0,1],length(thigh),length(thigh+1))
+    chain(thigh,pivot,knee);chain(thigh+1,knee,ankle)
+    const foot=pitch(.28*lift)
+    put(f,ankle,foot);put(f+1,add(ankle,vec(foot,sub(R[f+1],R[f]))),foot)
+    const shoulder=add(R[arm],shift)
+    const wrist=add(shoulder,[j*.093,-.513+.062*travel**2,.048-.22*travel])
+    const elbow=joint(shoulder,wrist,[.3*j,0,-1],length(arm),length(arm+1))
+    chain(arm,shoulder,elbow);chain(arm+1,elbow,wrist)
+    put(arm+2,wrist,align(sub(R[arm+2],R[arm+1]),sub(wrist,elbow)))
+  }
+  deform(m,rig,tone)
 }

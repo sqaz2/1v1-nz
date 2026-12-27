@@ -1,10 +1,12 @@
+import {readCircuit} from "./circuit.mjs"
 import {tour,suits} from './tour.mjs'
 export const key='1v1.boards.1'
 export function readProfile(raw,reduced=false) {
-  const save={graphics:'auto',rider:0,records:{},goals:{},daily:{wins:0,snow:-1,skate:-1},course:0,lastCourse:{},suit:0,sound:true,ghost:true,music:true,reduced,zones:false}
+  const save={circuit:readCircuit(),graphics:'auto',rider:0,records:{},goals:{},daily:{wins:0,snow:-1,skate:-1},course:0,lastCourse:{},suit:0,sound:true,ghost:true,music:true,reduced,zones:false}
   let src
   try {src=JSON.parse(raw)} catch {return save}
   if(!src||typeof src!=='object')return save
+  save.circuit=readCircuit(src.circuit)
   if(['auto','detail','speed','classic'].includes(src.graphics))save.graphics=src.graphics
   for(const field of ['wins','snow','skate']){
     const n=src.daily?.[field]

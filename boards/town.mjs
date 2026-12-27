@@ -1,4 +1,5 @@
-import {rims} from './lines.mjs'
+import {targetSpot,traffic,bendPoints} from './breakwater.mjs'
+import {rims,groundY} from './lines.mjs'
 import {clip,mix,rand,ghostAt,altitude} from './tour.mjs'
 import {bitmap,path} from './scenery.mjs'
 import {surface,lightPass,softShadow,sparks,halo} from './light.mjs'
@@ -139,7 +140,9 @@ export class Plaza{
     let narrow=W/H<.9,F=H*clip(W/H*.85,.57,1.05),horizon=H*(narrow?.35:.327)
     let distance=F/(H*(narrow?.13:.156))+alt*.35
     const Y=alt*.70+distance*(H*(narrow?.67:.747)-horizon)/F
+    const origin=groundY(c,s.x,s.z)
     const P=(x,z,y=0)=>{
+      if(c.map>=10)y+=groundY(c,x,z)-origin
       let u=x-s.x,v=z-s.z,d=distance+u*si+v*co,k=F/max(.24,d)
       return [W*.5+(u*co-v*si)*k,horizon+(Y-y)*k,k,d]
     }
@@ -247,6 +250,36 @@ export class Plaza{
       poly('#10183842',P(a,z),P(a+2*b.hw,z),P(a+2*b.hw-b.h*.93,z-b.h*.55),P(a-b.h*.93,z-b.h*.55),P(a-b.h*.93,t-b.h*.55),P(a,t))
     }
     if(c.map===5)for(let j of [-1,1])rect(-w,l*.37*j-12,w*2,18,'#1212315e')
+    if(c.map>=10){
+      // Sample the gameplay height field, including the bowl depression.
+      // Paint distant cells first. Omit the near plane instead of filling
+      // the screen with a triangle behind the chase camera.
+      const cells=[],size=c.map===10?2:3
+      for(let i=-18;i<18;i++)for(let j=-18;j<18;j++){
+        const x=(Math.floor(s.x/size)+i)*size,z=(Math.floor(s.z/size)+j)*size
+        if(abs(x)>w||abs(z)>l)continue
+        const h=groundY(c,x,z),p=P(x,z)
+        if(p[3]<1||p[0]<-p[2]*5||p[0]>W+p[2]*5)continue
+        const q=P(x+size,z),r=P(x+size,z+size),u=P(x,z+size)
+        if(min(q[3],r[3],u[3])<.3)continue
+        if(h||groundY(c,x+size,z+size))cells.push([p[3],h,p,q,r,u])
+      }
+      cells.sort((a,b)=>b[0]-a[0])
+      for(const [,h,p,q,r,u] of cells){
+        poly(h<0?'#4299a8aa':'#ffb85c82',p,q,r,u)
+        line(p,q,'#ffffff42',1);line(p,u,'#ffffff42',1)
+      }
+      if(c.map===10||s.lines){
+        for(const {points} of s.lines?[{points:bendPoints}]:rims){
+          const lift=s.lines?.68:.08
+          for(let j=1;j<points.length;j++)line(P(...points[j-1],lift),P(...points[j],lift),'#54ffed',3)
+        }
+      }
+      if(s.lines){
+        for(const z of [-121,-109])line(P(-70,z),P(-62,z),'#ffc430',5)
+        for(const j of [-1,1])for(const x of [5.8,11])gridline(x*j,-154,x*j,154,'#ffc430',2)
+      }
+    }
     surface(g,s,P,W,H)
     // Steel overpasses on the riverside and underpass routes.
     if(c.map===5||c.map===2){
@@ -263,8 +296,9 @@ export class Plaza{
         poly('#171d33',P(-w,z-a,y),P(w,z-a,y),P(w,z+a,y),P(-w,z+a,y))
       }
     }
-    const drawables=[]
-    for(let o of this.blocks.concat(s.obs)){
+    const drawables=[],cars=[]
+    if(s.lines)traffic(s.t,(x,z,j,i)=>cars.push({x,z,a:j>0?0:PI,type:'car',i}))
+    for(let o of this.blocks.concat(s.obs,cars)){
       let [x,y,k,d]=P(o.x,o.z)
       if((o.kind||o.inner)&&((o.x-s.x)*sin(o.a)+(o.z-s.z)*cos(o.a)<0))continue
       if(d < -13||x< -k*16||x>W+k*16||o.cleared)continue
@@ -275,6 +309,18 @@ export class Plaza{
       let ca=cos(o.a),sa=sin(o.a)
       const Q=(u,z,h=0)=>P(o.x+u*ca+z*sa,o.z-u*sa+z*ca,h)
       let a=o.w*.498,r=o.r
+      if(o.type==='car'&&d>1.5){
+        const col=['#35845d','#fbb023','#bf471f'][o.i]
+        for(const j of [-1,1]){
+          poly(black,Q(-1,j*2),Q(1,j*2),Q(1,j*2,.93),Q(-1,j*2,.93))
+          poly(col,Q(-1,j*2,.32),Q(1,j*2,.32),Q(1,j*2,.93),Q(-1,j*2,.93))
+          poly(col,Q(j,-2,.12),Q(j,2,.12),Q(j,2,.94),Q(j,-2,.94))
+          line(Q(-.91,j*2,.63),Q(-.42,j*2,.63),j>0?'#fffbd1':'#ff6152',k*.15)
+        }
+        poly(col,Q(-1,-2,.93),Q(1,-2,.93),Q(1,2,.93),Q(-1,2,.93))
+        for(const j of [-1,1])poly('#243857',Q(-.94,j*1.4,.94),Q(.94,j*1.4,.94),Q(.8,j,1.57),Q(-.8,j,1.57))
+        poly(col,Q(-.8,-1,1.57),Q(.8,-1,1.57),Q(.8,1,1.57),Q(-.8,1,1.57))
+      }
       if(o.type==='building'&&o.h){
         if(d<0)continue
         let h=o.h
@@ -410,6 +456,7 @@ export class Plaza{
       }
       if(o.type==='rail'&&d>-8){
         let b=o.length*.5
+        if(o.ledge)poly('#696864',Q(-.62,-b,.67),Q(.62,-b,.67),Q(.62,b,.67),Q(-.62,b,.67))
         for(let h=-b;h<=b+.02;h+=b*.5)line(Q(0,h),Q(0,h,.67),black,max(1.2,Q(0,h)[2]*.127))
         poly('#1a253a63',Q(0,-b),Q(0,b),Q(-.4,b),Q(-.4,-b))
         for(let [h,v,col] of [[.53,.146,black],[.641,.124,'#fe5a16'],[.696,.064,'#fff3b1']]){
@@ -474,6 +521,17 @@ export function mapInset(g,W,H,s,ghost){
       if(o.type==='star')disk(g,0,0,3,'#ffe125')
       else{g.fillStyle=o.type==='rail'?'#ff7239':'#92a3bc';g.fillRect(-1.25,-3,2.5,6)}
       g.restore()
+    }
+    if(s.lines){
+      g.beginPath();g.strokeStyle='#ff7743';g.lineWidth=1.45
+      for(const [x,z] of bendPoints)g.lineTo(mapX(x),mapY(z))
+      g.stroke()
+      const o=targetSpot(s)
+      if(o&&!s.duel){
+        g.beginPath();g.setLineDash([2,3]);g.moveTo(mapX(s.x),mapY(s.z));g.lineTo(mapX(o.x),mapY(o.z))
+        g.strokeStyle='#82ffec';g.stroke();g.setLineDash([])
+        g.beginPath();g.arc(mapX(o.x),mapY(o.z),5.5,0,2*PI);g.lineWidth=2;g.stroke()
+      }
     }
     if(ghost){
       disk(g,mapX(ghost.x),mapY(ghost.z),4.2,'#081629')

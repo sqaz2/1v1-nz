@@ -1,3 +1,4 @@
+import {lock,readCircuit} from "./circuit.mjs"
 // Each task is earned in one completed solo run. Slots are permanent per course.
 // The progression keys are independent of display name and menu order.
 import {dailyTarget} from './daily.mjs'
@@ -37,6 +38,7 @@ const skate = {
   9:[air(6),goal('mix','Land a flip and spin together'),chain(8)],
   10:[goal('coping','Grind 8 m around a pool',8),goal('doubles','Land a double style'),chain(5)],
   11:[rail(3),goal('stalls','Hold a stall at the lip'),exit],
+  13:[goal('gaps','Land 2 named lines',2),goal('switches','Change stance on 2 rails',2),chain(7)],
   12:[air(9),goal('doubles','Land 3 double styles',3),chain(8)]
 }
 export function tasks(c) {
@@ -71,6 +73,8 @@ export const rewards = [
   {name:'Headliner',at:45}
 ]
 export function requirement(save, i) {
+  const sponsor=lock(save.circuit||readCircuit(),suits[i][0])
+  if(sponsor)return sponsor
   if (suits[i][0]==='Nightshift'){
     const wins=save.daily?.wins||0
     return {open:wins>=dailyTarget,label:wins+' / '+dailyTarget+' daily rival wins across both sports.'}

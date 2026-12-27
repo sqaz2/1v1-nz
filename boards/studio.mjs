@@ -143,7 +143,7 @@ export class Studio{
   course(s){
     this.prepare(s.c.gear)
     this.budget=this.gpu?1490000:590000;this.slow=0;this.quick=0;this.yaw=s.heading
-    this.alt=0;this.compression=0;this.lastAlt=0
+    this.alt=0;this.compression=0;this.lastAlt=0;this.lift=0;this.pull=0
   }
   output(g,W,H,ratio,budget,camera,lighting,quality){
     const m=this.mesh,a=this.api
@@ -202,7 +202,12 @@ export class Studio{
     if(!alt&&this.lastAlt>.01&&this.lastAlt<.6)this.compression=.95
     this.lastAlt=alt;this.compression*=Math.exp(-dt*10)
     this.alt=mix(this.alt,alt,dt?1-Math.exp(-dt*19):1)
-    const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+(less?0:s.boosting?.31:0)
+    const impact=(s.t-(s.landingTime??-2))/.085
+    if(impact>=0&&impact<6)this.compression=max(this.compression,s.impact*impact*Math.exp(1-impact))
+    if(!s.air&&!s.rail&&alt>0)this.compression=max(this.compression,clip(alt*.43))
+    const follow=less?0:(s.boosting?.31:0)+(s.fall?.38:0)+clip(this.alt*.099)*.39
+    this.pull=mix(this.pull,follow,dt?1-Math.exp(-dt*6):1)
+    const close=clip((.95-W/H)*1.9),distance=4.68-close*.77+this.pull
     const x=s.x-distance*sn,z=s.z-distance*cs
     let lift=0
     if(map>=10){
@@ -211,10 +216,13 @@ export class Studio{
         lift=max(lift,min(4.8,(behind-ground+.12)/f-1.29-this.alt*.84/f))
       }
     }
+    // Rise immediately over a lip, release gradually on the downhill side.
+    this.lift=max(lift,mix(this.lift,lift,dt?1-Math.exp(-dt*9):1))
+    lift=this.lift
     const y=ground+1.77+this.alt*.877+lift
     const f=H*(1.065-.33*close),horizon=H*(.364+.023*close)-(this.alt*(map>=10?.045:.115)+lift)*f/distance
     const visible=visibleFrom(x,z,sn,cs,W/(2*f),range+5)
-    m.reset();m.rider=this.crew[this.rider]
+    m.reset();m.rider=this.crew[this.rider];m.streetCrew=this.crew;m.fast=fast
     rig(m,s,street,s,suit,alt,street?s.heading:this.yaw,true,this.compression)
     for(const p of s.bots){
       if(!visible(p.x,p.z,1.4)||p.z<s.z-1.75||p.z>s.z+92||p.z<s.z+1.5&&abs(p.x-s.x)<.7)continue

@@ -166,3 +166,58 @@
 .check.graphics{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .check.graphics select{color:#fbfcff;background:#172d46;border:1px solid #a5c7dd88;border-radius:5px;font:inherit;padding:6px 14px;min-height:37px}
 .check.graphics select:focus-visible{outline:2px solid #d6ff22;outline-offset:2px}
+
+/* Career and competition surfaces use the same menu footprint as the original tour. */
+#stage #home nav .circuit{margin:0 7% 0 -7%}
+#stage #home nav .circuit button.btn{margin:0;min-width:0}
+#stage #home #hubLink{background:#0b373fee;border-color:#52ffdb;color:#8fffe6}
+#stage #home #hubLink:hover{color:var(--night);background:var(--ice)}
+#stage #home #taskCount{display:none}
+#box .poster{padding:36px 12px 7px;background:linear-gradient(95deg,#081932e6,#08193226),url(parks/18.webp) center 48%/cover;border-bottom:2px solid var(--ice);margin-bottom:14px}
+#box .poster h2{margin-bottom:0}
+.poster small{color:var(--yellow)}
+#box .directions{background:#081831;color:var(--ice);padding:13px;border-left:3px solid var(--ice);margin:1em 0}
+#box .contract,#box .spotRow,#box .heat{display:flex;width:100%;align-items:center;justify-content:space-between;gap:6px;text-align:left}
+#box .contract{margin:1.35em 0 .45em}
+.contract strong{font:italic bold 1.34rem Race;text-transform:uppercase;letter-spacing:.025em}
+.contract small{font-size:.71rem;text-align:right;color:var(--yellow)}
+#box .spotRow,#box .heat{min-height:48px;padding:9px 11px;border-bottom:1px solid #ced8ff30;background:#07172ed6;font:700 .97rem Body;color:#f0faff}
+#box .spotRow span,#box .heat span{font-size:.82rem;color:#bbd5f3;text-align:right}
+#box .checked b{color:var(--yellow)}
+#box .spotRow:hover,#box .spotRow:focus-visible,#box .activeHeat{background:#134755;color:#87ffde}
+#tracker{position:absolute;bottom:16%;left:3.6vw;padding:7px 12px 9px;background:#05152bd9;border-left:3px solid var(--yellow);width:min(25vw,260px);font:700 .84rem/1.25 Body,sans-serif;text-wrap:pretty}
+#tracker b{display:block;color:var(--yellow);font:italic 700 1.28rem Race,sans-serif;text-transform:uppercase;letter-spacing:.02em;margin-bottom:2px}
+#race:has(#tracker:not([hidden])) #coach{display:none}
+@media(max-aspect-ratio:9/10){
+  #stage #home nav .circuit{margin:0 4% 0 -4%}
+  #tracker{bottom:max(13.6vh,72px);width:max-content;max-width:92%;left:50%;transform:translateX(-50%);text-align:center;font-size:clamp(.72rem,3vw,.92rem);padding:6px 11px;line-height:1.15}
+  #tracker b{font-size:1.06rem}
+  #race:has(#balance:not([hidden])) #tracker,#race.inAir #tracker{bottom:12%}
+  #race:has(#tracker:not([hidden])) #balance{top:68%}
+  #race.touch.inAir:has(#tracker:not([hidden])) #air{top:70%}
+  #race:has(#tracker:not([hidden])) .instruments{bottom:2.8%}
+  #race:has(#tracker:not([hidden])) #keyboard{display:none}
+}
+@media(max-height:540px) and (min-aspect-ratio:9/10){
+  #tracker{width:29%;font-size:.73rem;bottom:22%;padding:5px 7px}
+  #tracker b{font-size:1rem}
+  #stage #home nav .circuit .btn{font-size:clamp(.97rem,3.9vh,1.4rem)}
+}
+@media(max-width:370px){
+  #box .contract strong{font-size:1.1rem}
+  #box .spotRow{font-size:.86rem}
+  #box .spotRow span{font-size:.72rem}
+  #tracker span{font-size:.69rem}
+  #race.inAir #tracker b,#race:has(#balance:not([hidden])) #tracker b{display:none}
+}
+#stage #home nav .circuit [data-do=courses]{position:relative;padding-bottom:.64em}
+#stage #home #taskCount{display:block;position:absolute;font:700 clamp(9px,1.28vh,12px) Body;bottom:5%;letter-spacing:0;text-transform:none;white-space:nowrap}
+@media(max-height:560px) and (min-aspect-ratio:1/1){
+  #stage #home nav .circuit [data-do=courses]{padding-bottom:.63em}
+  #stage #home #taskCount{font-size:9px;bottom:2%}
+  #courses.nine .card .tag{display:none}
+  #courses.nine .card .dots{margin-top:4px}
+  #courses.nine .card{min-height:61px}
+  #courses.nine .subwrap{padding-top:0}
+  #courses.nine .brief p{font-size:.8rem;line-height:1.22}
+}

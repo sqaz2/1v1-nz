@@ -40,6 +40,13 @@ function ramp(m,o,street){
   if(street)m.box(0,1.255,0,w*2,.074,.25,metal,CHROME)
 }
 function rail(m,o,street){
+  if(o.ledge){
+    m.box(0,.306,0,1.2,.612,o.length,0x81796c,GRIT,1.5)
+    m.box(0,.624,0,1.25,.104,o.length,0xc1bbb0,PAVING,1.8)
+    m.box(0,.67,0,.12,.048,o.length,metal,CHROME)
+    for(const j of sides)m.box(j*.62,.61,0,.047,.118,o.length,orange)
+    return
+  }
   const start=street?-o.length/2:0,end=street?o.length/2:17,steps=ceil((end-start)/3.75)
   for(let i=0;i<=steps;i++){
     const z=mix(start,end,i/steps),h=street?0:height(z+o.z)-height(o.z)
@@ -231,6 +238,10 @@ export function alpine(m,s,visible,t,fast){
       }
     }
   }
+  if(s.session?.kind==='cup')for(let i=0;i<4;i++){
+    const z=32+i*(c.len-48)/4
+    if(z>s.z+4&&z<far)summitArch(m,s,z,i+1)
+  }
   if(c.kind==='gate')guide(m,s)
   if(s.id!==4&&s.id!==8)lift(m,s.z,t,visible)
   // Pressed tracks have a shaded lip and a sun-facing lip.
@@ -242,4 +253,22 @@ export function alpine(m,s,visible,t,fast){
       m.quad([x,a,z],[x+j*.13,a,z],[u+j*.13,b,v],[u,b,v],j<0?tint(snow,.86):tint(snow,1.036),SNOW|STATIC,.055,.147)
     }
   }
+}
+
+// Summit Cup split arches sit beyond the rideable boundaries. The mountain
+// spline, bots and gate locations remain the same as the ranked events.
+function summitArch(m,s,z,split){
+  const w=s.c.w+1,paint=[0x096bc5,0xd33e24,0x15529a][s.session.round]
+  m.push(centre(s.c,z),height(z),z,Math.atan((centre(s.c,z+4)-centre(s.c,z-4))/8))
+  for(const j of sides){
+    m.box(j*w,5.2,0,.6,10.4,.52,paint)
+    m.box(j*w,1.38,0,1,2.76,1,ink)
+    for(let i=0;i<4;i++)m.box(j*w,3.25+i*.53,0,.68,.22,.58,white)
+    for(let i=0;i<split;i++)m.box(j*(w-1.09-i*.58),10.09,-.29,.3,1.02,.08,white,EMIT)
+    m.rod([w*j,8,0],[(w-2)*j,9.5,0],.125,metal,CHROME)
+  }
+  m.box(0,10.09,0,2*w+1,1.52,.48,paint)
+  m.box(0,9.24,0,2*w+1,.19,.62,ink)
+  label(m,0,9.42,-.29,10.5,1.32,3)
+  m.pop()
 }
