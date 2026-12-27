@@ -32,6 +32,12 @@ Each sponsor start gives 15 seconds with a retry at the same spot. The full scor
 - All 35 board tests passed, including 18 previous profile selections, ordinary input for all ten spots and all three routes, gold on both cups, a reload after each heat, moving traffic, save limits and 3D buffer bounds. Build and type checking passed. The arcade-wide suite had one existing Bomberman hot-takeover failure at `tests/bomberman-live.mjs:36` on the parent and this release.
 - Chromium 158 tested touch layouts at 320 × 568, 412 × 867 and 890 × 412 with WebGL 2 via SwiftShader and WebGL disabled. Checks included a two-thumb cancellation, rotation, graphics changes and re-entry. The 60.4-second gameplay recording uses stepped browser frames and the game's effects. Dock patrol finished in 26.40 seconds. The closing comparison repeats the same Trestle Bowls inputs on both releases. This is replay evidence. Physical phone frame times, sustained temperature and human difficulty still need measuring.
 
+### Production verification
+
+Cloudflare Pages published [8761589](https://github.com/sqaz2/1v1-nz/commit/8761589c5dcb917947254e860eefbe6560bd5882) to 1v1.nz. All 86 checked public files matched the GitHub tree. A touch run on the public site cleared Shop drop in 3.30 seconds, launched the Summit Cup and reached Frostline Classic. The downloaded production files reproduced the 26.40-second Dock patrol run.
+
+Keep preload URLs in the two HTML entries rooted at `/boards/`. On production, the response Link header resolves relative URLs against the game URL before the browser reads the HTML base element. During the first check that requested the arcade HTML fallback for both covers. Verify the actual response header as well as the rendered game after deployment.
+
 ### Milestone 5 · Development priorities
 
 1. Compare the current main revision to production before editing. Record the same inputs in both builds. Keep the freedom and replay value of PS2-era skate games as a benchmark. Compare rider silhouettes, surface detail and lighting with Swatter Fly. Use original work and assets cleared for commercial redistribution.
